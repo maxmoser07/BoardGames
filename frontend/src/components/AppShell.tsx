@@ -1,6 +1,7 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, useRef, type ReactNode } from "react";
 import {
   Camera,
+  ChevronDown,
   CircleUser,
   Flag,
   History,
@@ -86,19 +87,36 @@ export function AppShell({ active, children }: AppShellProps) {
   const navigate = useNavigate();
   const { user } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef<HTMLDivElement>(null);
 
-  // Escape schließt das Mobilmenü, damit die Tastatur nicht darin gefangen ist.
+  // Escape schließt das Mobilmenü und das Mehr-Menü.
   useEffect(() => {
-    if (!menuOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setMenuOpen(false);
+      if (event.key === "Escape") {
+        setMenuOpen(false);
+        setMoreOpen(false);
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [menuOpen]);
+  }, []);
+
+  // Klicks außerhalb des Mehr-Menüs schließen es.
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onClickOutside = (event: MouseEvent) => {
+      if (moreRef.current && !moreRef.current.contains(event.target as Node)) {
+        setMoreOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onClickOutside);
+    return () => document.removeEventListener("mousedown", onClickOutside);
+  }, [moreOpen]);
 
   const go = (path: string) => {
     setMenuOpen(false);
+    setMoreOpen(false);
     navigate(path);
   };
 
@@ -119,25 +137,69 @@ export function AppShell({ active, children }: AppShellProps) {
         </button>
 
         <nav className="shell__nav" id="shell-nav" aria-label="Hauptnavigation">
-          {NAV.filter(({ visible }) => (user ? visible(user.role) : false)).map(
-            ({ path, label, icon: Icon, match }) => {
-              const isActive = active === match;
-              // Spieler:innen sehen auf /ratings nur ihr eigenes Rating.
-              const text = match === "ratings" && user?.role === "player" ? "Mein Rating" : label;
-              return (
-                <button
-                  key={path}
-                  type="button"
-                  className={`shell__nav-link${isActive ? " is-active" : ""}`}
-                  aria-current={isActive ? "page" : undefined}
-                  onClick={() => go(path)}
-                >
-                  <Icon aria-hidden="true" size={16} />
-                  {text}
-                </button>
-              );
-            },
-          )}
+          {(() => {
+            const visibleNav = NAV.filter(({ visible }) => (user ? visible(user.role) : false));
+            // Wir zeigen bis zu 4 Hauptpunkte im direkten Nav-Bar, den Rest in einem "Mehr" Dropdown.
+            const primaryNav = visibleNav.slice(0, 4);
+            const secondaryNav = visibleNav.slice(4);
+            const isSecondaryActive = secondaryNav.some(({ match }) => active === match);
+
+            return (
+              <>
+                {primaryNav.map(({ path, label, icon: Icon, match }) => {
+                  const isActive = active === match;
+                  const text = match === "ratings" && user?.role === "player" ? "Mein Rating" : label;
+                  return (
+                    <button
+                      key={path}
+                      type="button"
+                      className={`shell__nav-link${isActive ? " is-active" : ""}`}
+                      aria-current={isActive ? "page" : undefined}
+                      onClick={() => go(path)}
+                    >
+                      <Icon aria-hidden="true" size={16} />
+                      {text}
+                    </button>
+                  );
+                })}
+
+                {secondaryNav.length > 0 && (
+                  <div className="shell__dropdown-wrapper" ref={moreRef}>
+                    <button
+                      type="button"
+                      className={`shell__nav-link shell__more-btn${isSecondaryActive ? " is-active" : ""}`}
+                      aria-expanded={moreOpen}
+                      onClick={() => setMoreOpen((open) => !open)}
+                    >
+                      <span>Mehr</span>
+                      <ChevronDown aria-hidden="true" size={14} className={`shell__chevron${moreOpen ? " is-open" : ""}`} />
+                    </button>
+
+                    {moreOpen && (
+                      <div className="shell__dropdown-menu">
+                        {secondaryNav.map(({ path, label, icon: Icon, match }) => {
+                          const isActive = active === match;
+                          const text = match === "ratings" && user?.role === "player" ? "Mein Rating" : label;
+                          return (
+                            <button
+                              key={path}
+                              type="button"
+                              className={`shell__dropdown-item${isActive ? " is-active" : ""}`}
+                              aria-current={isActive ? "page" : undefined}
+                              onClick={() => go(path)}
+                            >
+                              <Icon aria-hidden="true" size={15} />
+                              {text}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </>
+            );
+          })()}
         </nav>
 
         {user ? (

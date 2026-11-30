@@ -1648,7 +1648,7 @@ pub async fn list_ratings(
     let own_only = user.role == "player";
     let game_type = query.game_type();
     let sql = if own_only {
-        "SELECT u.id AS user_id, r.game_type AS game_type, u.username, u.role,
+        "SELECT u.id AS user_id, COALESCE(r.game_type, ?) AS game_type, u.username, u.role,
                 COALESCE(r.rating, ?) AS rating,
                 COALESCE(r.games_played, 0) AS games_played,
                 COALESCE(r.wins, 0) AS wins,
@@ -1662,7 +1662,7 @@ pub async fn list_ratings(
          WHERE u.id = ?
          ORDER BY rating DESC, games_played DESC, u.username"
     } else {
-        "SELECT u.id AS user_id, r.game_type AS game_type, u.username, u.role,
+        "SELECT u.id AS user_id, COALESCE(r.game_type, ?) AS game_type, u.username, u.role,
                 COALESCE(r.rating, ?) AS rating,
                 COALESCE(r.games_played, 0) AS games_played,
                 COALESCE(r.wins, 0) AS wins,
@@ -1676,6 +1676,7 @@ pub async fn list_ratings(
          ORDER BY rating DESC, games_played DESC, u.username"
     };
     let mut query = sqlx::query_as::<_, PlayerRating>(sql)
+        .bind(game_type)
         .bind(DEFAULT_RATING)
         .bind(game_type);
     if own_only {
@@ -1710,7 +1711,7 @@ async fn fetch_rating(
     game_type: &str,
 ) -> Result<PlayerRating, ApiError> {
     sqlx::query_as::<_, PlayerRating>(
-        "SELECT u.id AS user_id, r.game_type AS game_type, u.username, u.role,
+        "SELECT u.id AS user_id, COALESCE(r.game_type, ?) AS game_type, u.username, u.role,
                 COALESCE(r.rating, ?) AS rating,
                 COALESCE(r.games_played, 0) AS games_played,
                 COALESCE(r.wins, 0) AS wins,
@@ -1723,6 +1724,7 @@ async fn fetch_rating(
                 ON r.user_id = u.id AND r.game_type = ?
          WHERE u.id = ?",
     )
+    .bind(game_type)
     .bind(DEFAULT_RATING)
     .bind(game_type)
     .bind(id)
