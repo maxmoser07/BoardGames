@@ -180,8 +180,8 @@ Additional primitives: `.badge` + tone modifiers, `.chip` + role modifiers,
 | `/play`, `/play/:name` | window header | `.tiles` with play CTA, `.notice--info`, game board + side panels |
 | `/sessions` | `AppShell` | `.hero`, `.panel`, `.session`, `.moves`, `.preview`, `.badge--*` |
 | `/replays`, `/replays/:id` | `AppShell` | `.replay`, `.replay__stage`, `.replay__moves`, `.replay__scrubber`, `.panel` |
-| `/ratings` | `AppShell` | `.hero`, `.rating-row`, `.rating-tier--*`, `.rating-reset` |
-| `/profile` | `AppShell` | `.detail-head`, `.card`, `.rating`, `.friend-row`, `.friend-block`, `.list` |
+| `/ratings` | `AppShell` | `.hero`, `.rating-games`/`.rating-games__tab` (Spiel-Umschaltung), `.rating-row`, `.rating-tier--*`, `.rating-reset` |
+| `/profile` | `AppShell` | `.detail-head`, `.card`, `.rating`, `.rating-game-row` (Wertung je Spiel), `.friend-row`, `.friend-block`, `.list` |
 | `/reports` | `AppShell` | `.hero`, `.panel`, `ReportVisualisation` (`.viz__*`) |
 | `/admin/games` | `AppShell` | `.game-form`, `.game-editor`, `.list`, `.badge` |
 | `/camera` | `AppShell` | `.camera-*` (CameraView.css), `.board-game` |

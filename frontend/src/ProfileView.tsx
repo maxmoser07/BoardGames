@@ -3,6 +3,7 @@ import {
   Check,
   CircleUser,
   Search,
+  Trophy,
   UserMinus,
   UserPlus,
   Users,
@@ -15,8 +16,9 @@ import { useLiveData } from "./hooks/useLiveData";
 import { ApiError, api } from "./lib/api";
 import { useAuth } from "./lib/auth";
 import { formatDateTime, formatRelative } from "./lib/format";
-import { formatRating } from "./lib/ratings";
-import type { FriendRequest, PlayerRating, User } from "./types";
+import { bySortOrder } from "./lib/gameTypes";
+import { RATING_TIER_LABEL, formatRating, ratingTier } from "./lib/ratings";
+import type { FriendRequest, GameType, PlayerRating, User } from "./types";
 
 /**
  * Profil der angemeldeten Person inklusive Freundesliste.
@@ -38,6 +40,13 @@ const ProfileView: React.FC = () => {
   const rating = useLiveData<PlayerRating | null>(() =>
     userId === 0 ? Promise.resolve(null) : api.getRating(userId),
   );
+  // Getrennte Wertung je Spiel: nur umgesetzte Spiele fuehren ein Rating.
+  const perGameRatings = useLiveData<{ game: GameType; rating: PlayerRating }[]>(async () => {
+    if (userId === 0) return [];
+    const types = (await api.getGameTypes()).filter((game) => game.implemented).sort(bySortOrder);
+    const ratings = await Promise.all(types.map((game) => api.getRating(userId, game.name)));
+    return types.map((game, index) => ({ game, rating: ratings[index] }));
+  });
   const friends = useLiveData(() => api.getFriends());
   const accounts = useLiveData(() => api.getUsers());
 
@@ -119,6 +128,7 @@ const ProfileView: React.FC = () => {
     games.loading ||
     sessions.loading ||
     rating.loading ||
+    perGameRatings.loading ||
     friends.loading ||
     accounts.loading;
   const loadError =
@@ -126,6 +136,7 @@ const ProfileView: React.FC = () => {
     games.error ??
     sessions.error ??
     rating.error ??
+    perGameRatings.error ??
     friends.error ??
     accounts.error;
   const user = profile.data ?? authUser;
@@ -198,6 +209,54 @@ const ProfileView: React.FC = () => {
             {actionNote ?? ""}
           </p>
           {actionNote ? <Notice tone="success" title="Erledigt">{actionNote}</Notice> : null}
+
+          <section className="card panel" aria-labelledby="rating-by-game">
+            <header className="panel__head">
+              <span className="panel__icon" aria-hidden="true">
+                <Trophy size={18} />
+              </span>
+              <div>
+                <h2 className="panel__title" id="rating-by-game">
+                  Rating je Spiel
+                </h2>
+                <p className="panel__subtitle">
+                  Jedes Spiel wird getrennt gewertet; das Gesamtrating fasst alle Partien zusammen.
+                </p>
+              </div>
+            </header>
+
+            {perGameRatings.data && perGameRatings.data.length > 0 ? (
+              <ul className="rating-list">
+                {perGameRatings.data.map(({ game, rating: row }) => {
+                  const tier = ratingTier(row.rating);
+                  return (
+                    <li className="rating-game-row" key={game.name}>
+                      <span className="rating-game-row__main">
+                        <span className="rating-game-row__name">
+                          {game.displayName}
+                          <span className={`rating-tier rating-tier--${tier}`}>
+                            {RATING_TIER_LABEL[tier]}
+                          </span>
+                        </span>
+                        <span className="rating-game-row__stats">
+                          {row.wins} S · {row.losses} N · {row.draws} U ·{" "}
+                          {row.gamesPlayed > 0 ? `${row.gamesPlayed} Partien` : "noch keine Partie"}
+                        </span>
+                      </span>
+                      <span className="rating-game-row__score">
+                        <span className="rating-game-row__value">{formatRating(row.rating)}</span>
+                        <span className="rating-game-row__label">Rating</span>
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <EmptyState icon={Trophy} title="Noch keine Spiele">
+                Sobald ein umgesetztes Spiel gewertet wurde, erscheint hier der Wert je Spiel.
+              </EmptyState>
+            )}
+          </section>
 
           <div className="grid">
             <section

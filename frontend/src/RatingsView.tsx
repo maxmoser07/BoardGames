@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { RotateCcw, Trophy, Users } from "lucide-react";
 
 import { AppShell } from "./components/AppShell";
@@ -17,7 +17,7 @@ import {
   ratingTier,
   winRate,
 } from "./lib/ratings";
-import type { PlayerRating } from "./types";
+import type { GameType, PlayerRating } from "./types";
 
 const MIN_RATING = 100;
 const MAX_RATING = 4000;
@@ -52,6 +52,19 @@ const RatingsView: React.FC = () => {
     return api.getRating(user.id, selectedGame || undefined).then((rating) => [rating]);
   });
   const canReset = isAdmin(user?.role);
+
+  // Beim Wechsel des Spiels die passende Rangliste nachladen. `useLiveData`
+  // reagiert nur auf `api`-Aenderungen, nicht auf spielgebundene Loader.
+  const firstGame = useRef(true);
+  useEffect(() => {
+    if (firstGame.current) {
+      firstGame.current = false;
+      return;
+    }
+    ratings.reload();
+    // `ratings.reload` ist stabil; nur die Spielauswahl soll neu laden.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedGame]);
 
   const [editing, setEditing] = useState<number | null>(null);
   const [target, setTarget] = useState(String(DEFAULT_RATING));
@@ -187,7 +200,7 @@ const RatingsView: React.FC = () => {
               <h2 className="panel__title" id="panel-own-rating">
                 Mein Rating
               </h2>
-              <p className="panel__subtitle">Nur dein eigener Wert</p>
+              <p className="panel__subtitle">{selectedLabel} · nur dein eigener Wert</p>
             </div>
           </header>
 
@@ -290,7 +303,7 @@ const RatingsView: React.FC = () => {
               Rangliste
             </h2>
             <p className="panel__subtitle">
-              {rows.length} Einträge
+              {selectedLabel} · {rows.length} Einträge
               {canReset ? " · Admins können Ratings zurücksetzen" : ""}
             </p>
           </div>
@@ -403,6 +416,44 @@ const RatingsView: React.FC = () => {
         )}
       </section>
     </AppShell>
+  );
+};
+
+interface RatingGameSelectorProps {
+  games: GameType[];
+  selected: string;
+  onSelect: (name: string) => void;
+}
+
+/**
+ * Umschaltung zwischen Gesamtrating und den einzelnen Spielen. Nur Spiele mit
+ * eigener Wertung (implemented) erscheinen hier; `""` steht fuer das Gesamt.
+ */
+const RatingGameSelector: React.FC<RatingGameSelectorProps> = ({ games, selected, onSelect }) => {
+  if (games.length === 0) return null;
+  return (
+    <div className="rating-games" role="group" aria-label="Rating nach Spiel wählen">
+      <button
+        type="button"
+        className="rating-games__tab"
+        aria-pressed={selected === ""}
+        onClick={() => onSelect("")}
+      >
+        <Trophy aria-hidden="true" size={14} />
+        Gesamt
+      </button>
+      {games.map((game) => (
+        <button
+          key={game.name}
+          type="button"
+          className="rating-games__tab"
+          aria-pressed={selected === game.name}
+          onClick={() => onSelect(game.name)}
+        >
+          {game.displayName}
+        </button>
+      ))}
+    </div>
   );
 };
 
