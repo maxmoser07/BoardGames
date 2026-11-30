@@ -4,12 +4,26 @@ CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 -- Users Table
 CREATE TABLE IF NOT EXISTS users (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    username VARCHAR(100) UNIQUE NOT NULL,
     email VARCHAR(255) UNIQUE NOT NULL,
     email_verified BOOLEAN DEFAULT FALSE,
+    password_hash VARCHAR(255),
     name VARCHAR(255),
     avatar_url TEXT,
+    rating INTEGER DEFAULT 1200,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Matches Table for dynamic match history & Elo updates
+CREATE TABLE IF NOT EXISTS matches (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    player1_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    player2_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    winner_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    player1_rating_change INTEGER NOT NULL,
+    player2_rating_change INTEGER NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
 -- Linked OAuth Accounts Table (Supports Account Linking)

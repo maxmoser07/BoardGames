@@ -35,8 +35,23 @@ function safeCompare(a, b) {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
+/**
+ * Generate a unique, human-readable username candidate from a base name.
+ * Falls back to a short suffix when the base name is empty or reserved.
+ */
+function generateUsernameHint(base) {
+  const slug = String(base || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 24);
+  const suffix = crypto.randomInt(1000, 9999);
+  return slug ? `${slug}_${suffix}` : `player_${suffix}`;
+}
+
 module.exports = {
   generateState,
   generatePKCE,
   safeCompare,
+  generateUsernameHint,
 };

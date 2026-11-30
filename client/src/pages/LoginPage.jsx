@@ -1,12 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import axios from 'axios';
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:4000';
 
 export default function LoginPage() {
   const [searchParams] = useSearchParams();
   const [errorMessage, setErrorMessage] = useState('');
+  const [mode, setMode] = useState('login');
+  const [username, setUsername] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const { user, loading } = useAuth();
   const navigate = useNavigate();
 
@@ -38,6 +44,34 @@ export default function LoginPage() {
     window.location.href = `${API_BASE}/auth/google`;
   };
 
+  const handleFormSubmit = async (e) => {
+    e.preventDefault();
+    setSubmitting(true);
+    setErrorMessage('');
+    try {
+      if (mode === 'register') {
+        await axios.post(`${API_BASE}/api/auth/register`, {
+          username,
+          email,
+          password,
+        });
+      } else {
+        await axios.post(`${API_BASE}/api/auth/login`, {
+          username,
+          password,
+        });
+      }
+      navigate('/dashboard', { replace: true });
+    } catch (err) {
+      const message =
+        err.response?.data?.error ||
+        'Authentication failed. Please check your credentials.';
+      setErrorMessage(message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col justify-center py-12 sm:px-6 lg:px-8">
       <div className="sm:mx-auto sm:w-full sm:max-w-md">
@@ -45,7 +79,7 @@ export default function LoginPage() {
           Sign in to your account
         </h2>
         <p className="mt-2 text-center text-sm text-gray-600">
-          Secure, passwordless authentication via BFF architecture
+          Secure authentication via BFF architecture
         </p>
       </div>
 
@@ -58,7 +92,69 @@ export default function LoginPage() {
           )}
 
           <div className="space-y-4">
-            {/* GitHub Branded Button */}
+            <div className="space-y-4">
+              <input
+                type="text"
+                autoComplete="username"
+                className="block w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                placeholder="Username"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                required
+              />
+              {mode === 'register' && (
+                <input
+                  type="email"
+                  autoComplete="email"
+                  className="block w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  placeholder="Email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                />
+              )}
+              <input
+                type="password"
+                autoComplete="current-password"
+                className="block w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                placeholder="Password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+              />
+              <button
+                type="submit"
+                onClick={handleFormSubmit}
+                disabled={submitting}
+                className="w-full flex justify-center px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 transition-colors disabled:opacity-50"
+              >
+                {submitting ? 'Please wait…' : mode === 'login' ? 'Sign in' : 'Create account'}
+              </button>
+
+              <p className="text-xs text-center text-gray-500">
+                {mode === 'login' ? 'No account yet?' : 'Already have an account?'}{' '}
+                <button
+                  type="button"
+                  className="text-indigo-600 font-medium hover:text-indigo-700"
+                  onClick={() => {
+                    setMode(mode === 'login' ? 'register' : 'login');
+                    setErrorMessage('');
+                  }}
+                >
+                  {mode === 'login' ? 'Create one here' : 'Sign in instead'}
+                </button>
+              </p>
+            </div>
+
+            <div className="relative">
+              <div className="absolute inset-0 flex items-center">
+                <div className="w-full border-t border-gray-200"></div>
+              </div>
+              <div className="relative flex justify-center text-sm">
+                <span className="px-2 bg-white text-gray-500">or continue with</span>
+              </div>
+            </div>
+
             <button
               onClick={handleGitHubLogin}
               type="button"
@@ -70,7 +166,6 @@ export default function LoginPage() {
               Continue with GitHub
             </button>
 
-            {/* Google Branded Button */}
             <button
               onClick={handleGoogleLogin}
               type="button"

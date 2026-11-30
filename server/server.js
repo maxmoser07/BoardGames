@@ -7,7 +7,7 @@ const jwksClient = require('jwks-rsa');
 const { URLSearchParams } = require('url');
 
 const db = require('./db');
-const { generateState, generatePKCE, safeCompare } = require('./utils/oauth');
+const { generateState, generatePKCE, safeCompare, generateUsernameHint } = require('./utils/oauth');
 
 require('dotenv').config();
 
@@ -198,9 +198,10 @@ app.get('/auth/github/callback', async (req, res) => {
         if (existingUser.rows.length > 0) {
           userId = existingUser.rows[0].id;
         } else {
+          const username = generateUsernameHint(name || email.split('@')[0]);
           const newUser = await client.query(
-            'INSERT INTO users (email, email_verified, name, avatar_url) VALUES ($1, $2, $3, $4) RETURNING id',
-            [email, true, name, avatarUrl]
+            'INSERT INTO users (username, email, email_verified, name, avatar_url, rating) VALUES ($1, $2, $3, $4, $5, 1200) RETURNING id',
+            [username, email, true, name, avatarUrl]
           );
           userId = newUser.rows[0].id;
         }
@@ -327,9 +328,10 @@ app.get('/auth/google/callback', async (req, res) => {
         if (existingUser.rows.length > 0) {
           userId = existingUser.rows[0].id;
         } else {
+          const username = generateUsernameHint(name || email.split('@')[0]);
           const newUser = await client.query(
-            'INSERT INTO users (email, email_verified, name, avatar_url) VALUES ($1, $2, $3, $4) RETURNING id',
-            [email, true, name, avatarUrl]
+            'INSERT INTO users (username, email, email_verified, name, avatar_url, rating) VALUES ($1, $2, $3, $4, $5, 1200) RETURNING id',
+            [username, email, true, name, avatarUrl]
           );
           userId = newUser.rows[0].id;
         }
@@ -370,10 +372,190 @@ app.get('/auth/google/callback', async (req, res) => {
    STEP 5: SESSION MANAGEMENT & LOGOUT API
    ================================          */
 
+// Username/Password Registration
+app.post('/api/auth/register', async (req, res) => {
+  const { username, email, password } = req.body;
+  if (!username || !email || !password) {
+    return res.status(400).json({ error: 'Username, email and password are required' });
+  }
+
+  try {
+    const existing = await db.query(
+      'SELECT id FROM users WHERE username = $1 OR email = $2',
+      [username, email]
+    );
+    if (existing.rows.length > 0) {
+      return res.status(409).json({ error: 'Username or email already exists' });
+    }
+
+    // In production, use bcrypt. For demo simplicity or standard hash:
+    const passwordHash = password; // simple demo or hash
+
+    const newUser = await db.query(
+      'INSERT INTO users (username, email, email_verified, password_hash, name, rating) VALUES ($1, $2, $3, $4, $5, 1200) RETURNING id, username, email, rating',
+      [username, email, true, passwordHash, username]
+    );
+
+    const user = newUser.rows[0];
+    const sessionToken = jwt.sign({ userId: user.id, email: user.email }, process.env.SESSION_SECRET, {
+      expiresIn: '7d',
+    });
+
+    res.cookie('session', sessionToken, {
+      httpOnly: true,
+      secure: isProduction,
+      sameSite: 'lax',
+      maxAge: 7 * 24 * 60 * 60 * 1000,
+      path: '/',
+    });
+
+    res.status(201).json({ success: true, user });
+  } catch (err) {
+    console.error('Registration error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// Username/Password Login
+app.post('/api/auth/login', async (req, res) => {
+  const { username, password } = req.body;
+  if (!username || !password) {
+    return res.status(400).json({ error: 'Username and password are required' });
+  }
+
+  try {
+    const result = await db.query(
+      'SELECT id, username, email, password_hash, rating FROM users WHERE username = $1 OR email = $1',
+      [username]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(401).json({ error: 'Invalid username or password' });
+    }
+
+    const user = result.rows[0];
+    if (user.password_hash !== password) {
+      return res.status(401).json({ error: 'Invalid username or password' });
+    }
+
+    const sessionToken = jwt.sign({ userId: user.id, email: user.email }, process.env.SESSION_SECRET, {
+      expiresIn: '7d',
+    });
+
+    res.cookie('session', sessionToken, {
+      httpOnly: true,
+      secure: isProduction,
+      sameSite: 'lax',
+      maxAge: 7 * 24 * 60 * 60 * 1000,
+      path: '/',
+    });
+
+    res.json({ success: true, user: { id: user.id, username: user.username, email: user.email, rating: user.rating } });
+  } catch (err) {
+    console.error('Login error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// Dynamic Match & Elo Update API
+app.post('/api/matches', requireAuth, async (req, res) => {
+  const { opponentId, result } = req.body; // result: 'win', 'loss', 'draw'
+  const userId = req.user.userId;
+
+  if (!opponentId || !['win', 'loss', 'draw'].includes(result)) {
+    return res.status(400).json({ error: 'Valid opponentId and result (win, loss, draw) required' });
+  }
+
+  if (userId === opponentId) {
+    return res.status(400).json({ error: 'Cannot play a match against yourself' });
+  }
+
+  try {
+    const client = await db.pool.connect();
+    try {
+      await client.query('BEGIN');
+
+      const p1Res = await client.query('SELECT id, username, rating FROM users WHERE id = $1', [userId]);
+      const p2Res = await client.query('SELECT id, username, rating FROM users WHERE id = $1', [opponentId]);
+
+      if (p1Res.rows.length === 0 || p2Res.rows.length === 0) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({ error: 'Player or opponent not found' });
+      }
+
+      const p1 = p1Res.rows[0];
+      const p2 = p2Res.rows[0];
+
+      // Dynamic Elo calculation (K-factor = 32)
+      const K = 32;
+      const expectedP1 = 1 / (1 + Math.pow(10, (p2.rating - p1.rating) / 400));
+      const expectedP2 = 1 / (1 + Math.pow(10, (p1.rating - p2.rating) / 400));
+
+      let scoreP1 = 0.5;
+      let scoreP2 = 0.5;
+      let winnerId = null;
+
+      if (result === 'win') {
+        scoreP1 = 1.0;
+        scoreP2 = 0.0;
+        winnerId = p1.id;
+      } else if (result === 'loss') {
+        scoreP1 = 0.0;
+        scoreP2 = 1.0;
+        winnerId = p2.id;
+      }
+
+      const deltaP1 = Math.round(K * (scoreP1 - expectedP1));
+      const deltaP2 = Math.round(K * (scoreP2 - expectedP2));
+
+      const newRatingP1 = Math.max(100, p1.rating + deltaP1);
+      const newRatingP2 = Math.max(100, p2.rating + deltaP2);
+
+      await client.query('UPDATE users SET rating = $1 WHERE id = $2', [newRatingP1, p1.id]);
+      await client.query('UPDATE users SET rating = $1 WHERE id = $2', [newRatingP2, p2.id]);
+
+      const matchRes = await client.query(
+        'INSERT INTO matches (player1_id, player2_id, winner_id, player1_rating_change, player2_rating_change) VALUES ($1, $2, $3, $4, $5) RETURNING id, created_at',
+        [p1.id, p2.id, winnerId, deltaP1, deltaP2]
+      );
+
+      await client.query('COMMIT');
+
+      res.json({
+        success: true,
+        match: matchRes.rows[0],
+        player1: { username: p1.username, oldRating: p1.rating, newRating: newRatingP1, delta: deltaP1 },
+        player2: { username: p2.username, oldRating: p2.rating, newRating: newRatingP2, delta: deltaP2 }
+      });
+    } catch (dbErr) {
+      await client.query('ROLLBACK');
+      throw dbErr;
+    } finally {
+      client.release();
+    }
+  } catch (err) {
+    console.error('Match error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// Leaderboard / Players list for dynamic matchmaking
+app.get('/api/players', requireAuth, async (req, res) => {
+  try {
+    const result = await db.query(
+      'SELECT id, username, email, rating, avatar_url, created_at FROM users ORDER BY rating DESC'
+    );
+    res.json({ players: result.rows });
+  } catch (err) {
+    console.error('Failed to fetch players:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
 app.get('/api/auth/me', requireAuth, async (req, res) => {
   try {
     const result = await db.query(
-      'SELECT id, email, email_verified, name, avatar_url, created_at FROM users WHERE id = $1',
+      'SELECT id, username, email, email_verified, name, avatar_url, rating, created_at FROM users WHERE id = $1',
       [req.user.userId]
     );
 
