@@ -275,6 +275,8 @@ export interface PlayerReport {
 
 export interface PlayerRating {
   userId: number;
+  /** `""` für das Gesamtrating, sonst der technische Spielname. */
+  gameType: string;
   username: string;
   role: UserRole;
   rating: number;
@@ -291,6 +293,8 @@ export interface ResetRatingInput {
   reason?: string | null;
   /** Standard ist true: ein Reset setzt auch die Statistik zurueck. */
   resetStats?: boolean;
+  /** Technischer Spielname; ohne Angabe wird das Gesamtrating zurueckgesetzt. */
+  gameType?: string;
 }
 
 /* ------------------------------------------------------------------- Freunde */

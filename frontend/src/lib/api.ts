@@ -152,8 +152,8 @@ export interface Api {
   updateReport(id: number, input: { status?: ReportStatus; adminNote?: string | null; reviewedBy?: number | null }): Promise<PlayerReport>;
   deleteReport(id: number): Promise<void>;
   getReportOverview(): Promise<ReportOverview>;
-  getRatings(): Promise<PlayerRating[]>;
-  getRating(userId: number): Promise<PlayerRating>;
+  getRatings(game?: string): Promise<PlayerRating[]>;
+  getRating(userId: number, game?: string): Promise<PlayerRating>;
   resetRating(userId: number, input?: ResetRatingInput): Promise<PlayerRating>;
   subscribe(listener: () => void): () => void;
 }
@@ -273,6 +273,7 @@ interface WireReportOverview {
 
 interface WireRating {
   user_id: number;
+  game_type: string;
   username: string;
   role: UserRole;
   rating: number;
@@ -807,6 +808,7 @@ async function getReportOverview(): Promise<ReportOverview> {
 function toRating(wire: WireRating): PlayerRating {
   return {
     userId: wire.user_id,
+    gameType: wire.game_type ?? "",
     username: wire.username,
     role: wire.role,
     rating: wire.rating,
@@ -818,12 +820,16 @@ function toRating(wire: WireRating): PlayerRating {
   };
 }
 
-async function getRatings(): Promise<PlayerRating[]> {
-  return (await request<WireRating[]>("/ratings")).map(toRating);
+async function getRatings(game?: string): Promise<PlayerRating[]> {
+  const query = game ? `?game=${encodeURIComponent(game)}` : "";
+  return (await request<WireRating[]>(`/ratings${query}`)).map(toRating);
 }
 
-async function getRating(userId: number): Promise<PlayerRating> {
-  return toRating(await request<WireRating>(`/ratings/${encodeURIComponent(String(userId))}`));
+async function getRating(userId: number, game?: string): Promise<PlayerRating> {
+  const query = game ? `?game=${encodeURIComponent(game)}` : "";
+  return toRating(
+    await request<WireRating>(`/ratings/${encodeURIComponent(String(userId))}${query}`),
+  );
 }
 
 async function resetRating(userId: number, input: ResetRatingInput = {}): Promise<PlayerRating> {
@@ -833,6 +839,7 @@ async function resetRating(userId: number, input: ResetRatingInput = {}): Promis
       rating: input.rating,
       reason: input.reason ?? null,
       reset_stats: input.resetStats,
+      game_type: input.gameType ?? "",
     }),
   });
   notify();

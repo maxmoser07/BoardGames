@@ -120,6 +120,8 @@ pub struct SessionPlayer {
 #[derive(Debug, Serialize, Deserialize, sqlx::FromRow)]
 pub struct PlayerRating {
     pub user_id: u64,
+    /// `''` fuer das Gesamtrating, sonst der technische Spielname.
+    pub game_type: String,
     pub username: String,
     pub role: String,
     pub rating: i32,

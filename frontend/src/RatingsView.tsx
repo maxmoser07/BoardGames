@@ -7,6 +7,7 @@ import { useLiveData } from "./hooks/useLiveData";
 import { api } from "./lib/api";
 import { useAuth } from "./lib/auth";
 import { formatDateTime } from "./lib/format";
+import { bySortOrder } from "./lib/gameTypes";
 import { canViewLeaderboard, isAdmin } from "./lib/permissions";
 import {
   DEFAULT_RATING,
@@ -28,14 +29,27 @@ const MAX_RATING = 4000;
  *
  * Regulaere Spieler:innen sehen ausschliesslich ihr eigenes Rating; die
  * vollstaendige Rangliste ist Hosts und Admins vorbehalten.
+ *
+ * Die Umschaltung oben waehlt das Gesamtrating (`""`) oder die getrennte
+ * Wertung eines einzelnen Spiels. Jede Partie zaehlt fuer beide.
  */
 const RatingsView: React.FC = () => {
   const { user } = useAuth();
   const leaderboard = canViewLeaderboard(user?.role);
+
+  // Auswahl: "" = Gesamtrating, sonst technischer Spielname.
+  const [selectedGame, setSelectedGame] = useState("");
+
+  const gameTypes = useLiveData(() => api.getGameTypes());
+  const playableGames = useMemo(
+    () => (gameTypes.data ?? []).filter((game) => game.implemented).sort(bySortOrder),
+    [gameTypes.data],
+  );
+
   const ratings = useLiveData<PlayerRating[]>(() => {
-    if (leaderboard) return api.getRatings();
+    if (leaderboard) return api.getRatings(selectedGame || undefined);
     if (!user) return Promise.resolve([]);
-    return api.getRating(user.id).then((rating) => [rating]);
+    return api.getRating(user.id, selectedGame || undefined).then((rating) => [rating]);
   });
   const canReset = isAdmin(user?.role);
 
@@ -54,6 +68,16 @@ const RatingsView: React.FC = () => {
     null,
   );
   const own = user ? rows.find((row) => row.userId === user.id) : undefined;
+
+  const selectedLabel = selectedGame
+    ? (playableGames.find((game) => game.name === selectedGame)?.displayName ?? selectedGame)
+    : "Gesamt";
+
+  function selectGame(name: string): void {
+    setSelectedGame(name);
+    setEditing(null);
+    setError(null);
+  }
 
   function startReset(row: PlayerRating): void {
     setEditing(row.userId);
@@ -75,6 +99,7 @@ const RatingsView: React.FC = () => {
         rating: value,
         reason: reason.trim() || null,
         resetStats: true,
+        gameType: selectedGame,
       });
       setEditing(null);
       setError(null);
@@ -146,6 +171,12 @@ const RatingsView: React.FC = () => {
             </div>
           </dl>
         </section>
+
+        <RatingGameSelector
+          games={playableGames}
+          selected={selectedGame}
+          onSelect={selectGame}
+        />
 
         <section className="card panel" aria-labelledby="panel-own-rating">
           <header className="panel__head">
@@ -242,6 +273,12 @@ const RatingsView: React.FC = () => {
           </div>
         </dl>
       </section>
+
+      <RatingGameSelector
+        games={playableGames}
+        selected={selectedGame}
+        onSelect={selectGame}
+      />
 
       <section className="card panel" aria-labelledby="panel-ratings">
         <header className="panel__head">

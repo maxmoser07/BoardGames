@@ -1620,15 +1620,35 @@ pub async fn delete_game_type(
 
 /* ------------------------------------------------------------------- Ratings */
 
+/// Query-Parameter fuer die Rating-Routen. `game` ist der technische Spielname;
+/// ohne Angabe wird das Gesamtrating (`game_type = ''`) geliefert.
+#[derive(Debug, Deserialize)]
+pub struct RatingQuery {
+    game: Option<String>,
+}
+
+impl RatingQuery {
+    /// Technischer Spielname oder `''` fuer das Gesamtrating.
+    fn game_type(&self) -> &str {
+        match self.game.as_deref() {
+            Some(name) if !name.trim().is_empty() => name,
+            _ => "",
+        }
+    }
+}
+
 /// Alle Ratings, absteigend. Hosts und Admins sehen die Rangliste, Spieler:innen
-/// ausschliesslich ihr eigenes Rating.
+/// ausschliesslich ihr eigenes Rating. `?game=<name>` liefert die Rangliste
+/// eines einzelnen Spiels, ohne Parameter die Gesamtwertung.
 pub async fn list_ratings(
     State(pool): State<MySqlPool>,
     user: CurrentUser,
+    Query(query): Query<RatingQuery>,
 ) -> Result<Json<Value>, ApiError> {
     let own_only = user.role == "player";
+    let game_type = query.game_type();
     let sql = if own_only {
-        "SELECT u.id AS user_id, u.username, u.role,
+        "SELECT u.id AS user_id, r.game_type AS game_type, u.username, u.role,
                 COALESCE(r.rating, ?) AS rating,
                 COALESCE(r.games_played, 0) AS games_played,
                 COALESCE(r.wins, 0) AS wins,
@@ -1637,11 +1657,12 @@ pub async fn list_ratings(
                 CAST(DATE_FORMAT(COALESCE(r.updated_at, u.created_at),
                                  '%Y-%m-%dT%H:%i:%sZ') AS CHAR) AS updated_at
          FROM users u
-         LEFT JOIN player_ratings r ON r.user_id = u.id
+         LEFT JOIN player_ratings r
+                ON r.user_id = u.id AND r.game_type = ?
          WHERE u.id = ?
          ORDER BY rating DESC, games_played DESC, u.username"
     } else {
-        "SELECT u.id AS user_id, u.username, u.role,
+        "SELECT u.id AS user_id, r.game_type AS game_type, u.username, u.role,
                 COALESCE(r.rating, ?) AS rating,
                 COALESCE(r.games_played, 0) AS games_played,
                 COALESCE(r.wins, 0) AS wins,
@@ -1650,10 +1671,13 @@ pub async fn list_ratings(
                 CAST(DATE_FORMAT(COALESCE(r.updated_at, u.created_at),
                                  '%Y-%m-%dT%H:%i:%sZ') AS CHAR) AS updated_at
          FROM users u
-         LEFT JOIN player_ratings r ON r.user_id = u.id
+         LEFT JOIN player_ratings r
+                ON r.user_id = u.id AND r.game_type = ?
          ORDER BY rating DESC, games_played DESC, u.username"
     };
-    let mut query = sqlx::query_as::<_, PlayerRating>(sql).bind(DEFAULT_RATING);
+    let mut query = sqlx::query_as::<_, PlayerRating>(sql)
+        .bind(DEFAULT_RATING)
+        .bind(game_type);
     if own_only {
         query = query.bind(user.id);
     }
@@ -1668,6 +1692,7 @@ pub async fn read_rating(
     State(pool): State<MySqlPool>,
     user: CurrentUser,
     id: Result<Path<String>, PathRejection>,
+    Query(query): Query<RatingQuery>,
 ) -> Result<Json<Value>, ApiError> {
     let id = path_id(id)?;
     if user.role == "player" && id != user.id {
@@ -1675,13 +1700,17 @@ pub async fn read_rating(
             "players may only read their own rating".into(),
         ));
     }
-    let rating = fetch_rating(&pool, id).await?;
+    let rating = fetch_rating(&pool, id, query.game_type()).await?;
     Ok(Json(json!(rating)))
 }
 
-async fn fetch_rating(pool: &MySqlPool, id: u64) -> Result<PlayerRating, ApiError> {
+async fn fetch_rating(
+    pool: &MySqlPool,
+    id: u64,
+    game_type: &str,
+) -> Result<PlayerRating, ApiError> {
     sqlx::query_as::<_, PlayerRating>(
-        "SELECT u.id AS user_id, u.username, u.role,
+        "SELECT u.id AS user_id, r.game_type AS game_type, u.username, u.role,
                 COALESCE(r.rating, ?) AS rating,
                 COALESCE(r.games_played, 0) AS games_played,
                 COALESCE(r.wins, 0) AS wins,
@@ -1690,10 +1719,12 @@ async fn fetch_rating(pool: &MySqlPool, id: u64) -> Result<PlayerRating, ApiErro
                 CAST(DATE_FORMAT(COALESCE(r.updated_at, u.created_at),
                                  '%Y-%m-%dT%H:%i:%sZ') AS CHAR) AS updated_at
          FROM users u
-         LEFT JOIN player_ratings r ON r.user_id = u.id
+         LEFT JOIN player_ratings r
+                ON r.user_id = u.id AND r.game_type = ?
          WHERE u.id = ?",
     )
     .bind(DEFAULT_RATING)
+    .bind(game_type)
     .bind(id)
     .fetch_optional(pool)
     .await
@@ -1709,6 +1740,8 @@ pub struct ResetRatingDto {
     reason: Option<String>,
     /// Standard ist true: ein Reset setzt auch Siege/Niederlagen zurueck.
     reset_stats: Option<bool>,
+    /// Technischer Spielname; ohne Angabe wird das Gesamtrating zurueckgesetzt.
+    game_type: Option<String>,
 }
 
 /// Setzt ein Rating zurueck (nur Admin). Der alte Wert bleibt im Protokoll.
@@ -1722,7 +1755,12 @@ pub async fn reset_rating(
     let id = path_id(id)?;
     let Json(dto) = payload.map_err(|e| ApiError::BadRequest(e.body_text()))?;
 
-    let target = fetch_rating(&pool, id).await?;
+    let game_type = match dto.game_type.as_deref() {
+        Some(name) if !name.trim().is_empty() => name,
+        _ => "",
+    };
+
+    let target = fetch_rating(&pool, id, game_type).await?;
     let new_rating = dto.rating.unwrap_or(DEFAULT_RATING);
     if !(MIN_RATING..=MAX_RATING).contains(&new_rating) {
         return bad(format!(
@@ -1739,8 +1777,8 @@ pub async fn reset_rating(
     if reset_stats {
         sqlx::query(
             "INSERT INTO player_ratings
-                 (user_id, rating, games_played, wins, losses, draws)
-             VALUES (?, ?, 0, 0, 0, 0)
+                 (user_id, game_type, rating, games_played, wins, losses, draws)
+             VALUES (?, ?, ?, 0, 0, 0, 0)
              ON DUPLICATE KEY UPDATE
                  rating = VALUES(rating),
                  games_played = 0,
@@ -1749,17 +1787,19 @@ pub async fn reset_rating(
                  draws = 0",
         )
         .bind(id)
+        .bind(game_type)
         .bind(new_rating)
         .execute(&mut *tx)
         .await
         .map_err(internal)?;
     } else {
         sqlx::query(
-            "INSERT INTO player_ratings (user_id, rating)
-             VALUES (?, ?)
+            "INSERT INTO player_ratings (user_id, game_type, rating)
+             VALUES (?, ?, ?)
              ON DUPLICATE KEY UPDATE rating = VALUES(rating)",
         )
         .bind(id)
+        .bind(game_type)
         .bind(new_rating)
         .execute(&mut *tx)
         .await
@@ -1767,10 +1807,11 @@ pub async fn reset_rating(
     }
 
     sqlx::query(
-        "INSERT INTO rating_resets (user_id, admin_id, old_rating, new_rating, reason)
-         VALUES (?, ?, ?, ?, ?)",
+        "INSERT INTO rating_resets (user_id, game_type, admin_id, old_rating, new_rating, reason)
+         VALUES (?, ?, ?, ?, ?, ?)",
     )
     .bind(id)
+    .bind(game_type)
     .bind(user.id)
     .bind(target.rating)
     .bind(new_rating)
@@ -1780,7 +1821,7 @@ pub async fn reset_rating(
     .map_err(internal)?;
     tx.commit().await.map_err(internal)?;
 
-    Ok(Json(json!(fetch_rating(&pool, id).await?)))
+    Ok(Json(json!(fetch_rating(&pool, id, game_type).await?)))
 }
 
 /// Erwartungswert fuer `rating` gegen `opponent` (0..1).
@@ -1808,22 +1849,32 @@ fn rated_result(rating_a: i32, rating_b: i32, score_a: f64) -> (i32, i32) {
 async fn lock_rating(
     tx: &mut Transaction<'_, MySql>,
     user_id: u64,
+    game_type: &str,
 ) -> Result<i32, ApiError> {
-    sqlx::query("INSERT INTO player_ratings (user_id) VALUES (?) ON DUPLICATE KEY UPDATE user_id = user_id")
-        .bind(user_id)
-        .execute(&mut **tx)
-        .await
-        .map_err(internal)?;
-    sqlx::query_scalar::<_, i32>("SELECT rating FROM player_ratings WHERE user_id = ? FOR UPDATE")
-        .bind(user_id)
-        .fetch_one(&mut **tx)
-        .await
-        .map_err(internal)
+    sqlx::query(
+        "INSERT INTO player_ratings (user_id, game_type)
+         VALUES (?, ?)
+         ON DUPLICATE KEY UPDATE user_id = user_id",
+    )
+    .bind(user_id)
+    .bind(game_type)
+    .execute(&mut **tx)
+    .await
+    .map_err(internal)?;
+    sqlx::query_scalar::<_, i32>(
+        "SELECT rating FROM player_ratings WHERE user_id = ? AND game_type = ? FOR UPDATE",
+    )
+    .bind(user_id)
+    .bind(game_type)
+    .fetch_one(&mut **tx)
+    .await
+    .map_err(internal)
 }
 
 async fn store_rating(
     tx: &mut Transaction<'_, MySql>,
     user_id: u64,
+    game_type: &str,
     rating: i32,
     won: bool,
     lost: bool,
@@ -1836,44 +1887,70 @@ async fn store_rating(
              wins = wins + ?,
              losses = losses + ?,
              draws = draws + ?
-         WHERE user_id = ?",
+         WHERE user_id = ? AND game_type = ?",
     )
     .bind(rating)
     .bind(won as u8)
     .bind(lost as u8)
     .bind(drawn as u8)
     .bind(user_id)
+    .bind(game_type)
     .execute(&mut **tx)
     .await
     .map_err(internal)?;
     Ok(())
 }
 
-/// Verbucht ein Ergebnis fuer zwei bekannte Konten. `score_a` ist 1 fuer einen
-/// Sieg von A, 0.5 fuer Remis und 0 fuer eine Niederlage.
+/// Verbucht ein Ergebnis fuer zwei bekannte Konten in einer bestimmten
+/// Wertung (`game_type`). `score_a` ist 1 fuer einen Sieg von A, 0.5 fuer Remis
+/// und 0 fuer eine Niederlage.
 async fn record_rating_result(
     tx: &mut Transaction<'_, MySql>,
     user_a: u64,
     user_b: u64,
+    game_type: &str,
     score_a: f64,
 ) -> Result<(), ApiError> {
     if user_a == user_b {
         return Ok(());
     }
-    let rating_a = lock_rating(tx, user_a).await?;
-    let rating_b = lock_rating(tx, user_b).await?;
+    let rating_a = lock_rating(tx, user_a, game_type).await?;
+    let rating_b = lock_rating(tx, user_b, game_type).await?;
     let (new_a, new_b) = rated_result(rating_a, rating_b, score_a);
 
     let drawn = (score_a - 0.5).abs() < f64::EPSILON;
-    store_rating(tx, user_a, new_a, score_a > 0.5, score_a < 0.5, drawn).await?;
-    store_rating(tx, user_b, new_b, score_a < 0.5, score_a > 0.5, drawn).await?;
+    store_rating(
+        tx,
+        user_a,
+        game_type,
+        new_a,
+        score_a > 0.5,
+        score_a < 0.5,
+        drawn,
+    )
+    .await?;
+    store_rating(
+        tx,
+        user_b,
+        game_type,
+        new_b,
+        score_a < 0.5,
+        score_a > 0.5,
+        drawn,
+    )
+    .await?;
     Ok(())
 }
 
 /// Wertet eine beendete Sitzung aus, sofern beide Plaetze einem Konto gehoeren.
+///
+/// Jede Partie zaehlt fuer die spielspezifische Wertung (`game_type`) UND fuer
+/// das Gesamtrating (`''`). Beide werden mit demselben Ergebnis und dem
+/// jeweiligen Gegner-Rating fortgeschrieben.
 async fn record_rating_for_players(
     tx: &mut Transaction<'_, MySql>,
     players: &[SessionPlayer],
+    game_type: &str,
     outcome: &str,
     winner_side: Option<&str>,
 ) -> Result<(), ApiError> {
@@ -1892,7 +1969,12 @@ async fn record_rating_for_players(
     } else {
         0.0
     };
-    record_rating_result(tx, red, yellow, score_red).await
+    // Zuerst die spielspezifische Wertung, dann die Sammelzeile.
+    record_rating_result(tx, red, yellow, game_type, score_red).await?;
+    if game_type != "" {
+        record_rating_result(tx, red, yellow, "", score_red).await?;
+    }
+    Ok(())
 }
 
 /* ------------------------------------------------------------------ Sitzungen */
@@ -2230,7 +2312,10 @@ pub async fn surrender_session(
     // sonst aendert sich das Rating nur, wenn beide Konten bekannt sind.
     if session.friendly == 0 && session.demo == 0 {
         if let Some(winner_user) = player_id_of(&players, winner) {
-            record_rating_result(&mut tx, winner_user, dto.user_id, 1.0).await?;
+            record_rating_result(&mut tx, winner_user, dto.user_id, &session.game_type, 1.0).await?;
+            if session.game_type != "" {
+                record_rating_result(&mut tx, winner_user, dto.user_id, "", 1.0).await?;
+            }
         }
     }
     tx.commit().await.map_err(internal)?;
@@ -2673,7 +2758,7 @@ async fn persist_result(
     // Beide Sitzplaetze muessen einem Konto gehoeren; bei Ad-hoc-Partien aus
     // `/play` sind sie anonym und das Rating bleibt unveraendert.
     if rate {
-        record_rating_for_players(&mut tx, &players, outcome, winner).await?;
+        record_rating_for_players(&mut tx, &players, game_name, outcome, winner).await?;
     }
 
     tx.commit().await.map_err(internal)?;
