@@ -6,6 +6,8 @@ import { GameCard } from "./components/GameCard";
 import { SessionCard } from "./components/SessionCard";
 import { EmptyState, Notice, Skeleton } from "./components/ui";
 import { useLiveData } from "./hooks/useLiveData";
+import { useRatingChanges } from "./hooks/useRatingChanges";
+import { useSessionRatings } from "./hooks/useSessionRatings";
 import { api } from "./lib/api";
 import { useAuth } from "./lib/auth";
 import { canManageSession, canOpenSession, isAdmin } from "./lib/permissions";
@@ -33,6 +35,14 @@ const SessionsView: React.FC = () => {
 
   const allSessions = sessions.data ?? [];
   const allGames = games.data ?? [];
+  // Ein Abruf je Spielart genuegt; das Backend schraenkt die Zeilen auf die
+  // eigenen bzw. – fuer Hosts/Admins – alle Konten ein.
+  const ratingGameTypes = [
+    ...new Set([...allSessions.map((session) => session.gameType), ...allGames.map((game) => game.gameType)]),
+  ];
+  const ratings = useSessionRatings(ratingGameTypes);
+  const ratingChanges = useRatingChanges();
+
   const open = allSessions.filter((session) => session.outcome === null);
   const paused = allSessions.filter((session) => session.pausedAt !== null);
   const finished = allSessions.filter((session) => session.outcome !== null);
@@ -155,6 +165,8 @@ const SessionsView: React.FC = () => {
                 session={session}
                 game={session.gameId ? gameMap.get(session.gameId) : undefined}
                 users={userMap}
+                ratings={ratings.data}
+                changes={ratingChanges.data}
                 canOpen={canOpenSession(user?.role, user?.id, session)}
                 canManage={canManageSession(user?.role, user?.id, session)}
                 {...controls}
@@ -188,6 +200,8 @@ const SessionsView: React.FC = () => {
                   session={session}
                   game={session.gameId ? gameMap.get(session.gameId) : undefined}
                   users={userMap}
+                  ratings={ratings.data}
+                  changes={ratingChanges.data}
                   canOpen={canOpenSession(user?.role, user?.id, session)}
                   canManage={canManageSession(user?.role, user?.id, session)}
                   {...controls}
@@ -239,6 +253,8 @@ const SessionsView: React.FC = () => {
                   game={game}
                   session={undefined}
                   users={userMap}
+                  ratings={ratings.data}
+                  changes={ratingChanges.data}
                   onReplay={(recorded) => navigate(`/replays/${recorded.id}`)}
                 />
               ))}

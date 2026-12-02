@@ -22,7 +22,10 @@ import {
 } from "../src/lib/gameTypes.ts";
 import {
   DEFAULT_RATING,
+  buildRatingChangeLookup,
+  buildRatingLookup,
   formatRating,
+  formatRatingDelta,
   rankRatings,
   ratingTier,
   winRate,
@@ -55,6 +58,7 @@ import {
   type ConnectFourMove,
   type GameSession,
   type PlayerRating,
+  type RatingChange,
   type Side,
 } from "../src/types.ts";
 
@@ -597,6 +601,54 @@ describe("Spieler-Ratings", () => {
     assert.equal(winRate(row({ wins: 3, gamesPlayed: 4 })), 75);
     assert.equal(formatRating(1234), "1.234");
     assert.equal(DEFAULT_RATING, 1000);
+  });
+
+  it("legt Gesamt- und Spielelo pro Person zusammen", () => {
+    const lookup = buildRatingLookup([
+      row({ userId: 1, gameType: "", rating: 1100 }),
+      row({ userId: 1, gameType: "connect_four", rating: 1250 }),
+      row({ userId: 2, gameType: "connect_four", rating: 900 }),
+    ]);
+
+    assert.deepEqual(lookup.get(1), { overall: 1100, game: 1250 });
+    assert.deepEqual(lookup.get(2), { overall: DEFAULT_RATING, game: 900 });
+    assert.equal(lookup.has(3), false);
+  });
+
+  const change = (overrides: Partial<RatingChange>): RatingChange => ({
+    sessionId: "7",
+    userId: 1,
+    gameType: "",
+    oldRating: 1000,
+    newRating: 1016,
+    delta: 16,
+    ...overrides,
+  });
+
+  it("legt Elo-Aenderungen nach Sitzung und Person zusammen", () => {
+    const lookup = buildRatingChangeLookup([
+      change({}),
+      change({ gameType: "connect_four", oldRating: 1000, newRating: 1012, delta: 12 }),
+      change({
+        sessionId: "8",
+        userId: 2,
+        gameType: "connect_four",
+        oldRating: 1100,
+        newRating: 1084,
+        delta: -16,
+      }),
+    ]);
+
+    assert.equal(lookup.get("7")?.get(1)?.overall?.delta, 16);
+    assert.equal(lookup.get("7")?.get(1)?.game?.delta, 12);
+    assert.equal(lookup.get("8")?.get(2)?.game?.oldRating, 1100);
+    assert.equal(lookup.has("9"), false);
+  });
+
+  it("formatiert positive, negative und unveraenderte Deltas", () => {
+    assert.equal(formatRatingDelta(16), "+16");
+    assert.equal(formatRatingDelta(-16), "-16");
+    assert.equal(formatRatingDelta(0), "±0");
   });
 });
 

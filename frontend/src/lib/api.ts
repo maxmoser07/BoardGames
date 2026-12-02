@@ -26,6 +26,8 @@
  *   POST   /api/sessions/{id}/surrender        { userId }
  *   POST   /api/connect-four/games             { moves, winner, durationMs, sessionId }
  *   GET    /api/connect-four/games
+ *   GET    /api/ratings
+ *   GET    /api/rating-changes                 Elo-Aenderung je beendeter Partie
  *   DELETE /api/demo-data                      (nur Admin)
  *
  * Das Backend antwortet in snake_case; die Abbildung auf die Typen aus
@@ -49,6 +51,7 @@ import {
   type GameType,
   type PlayerRating,
   type PlayerReport,
+  type RatingChange,
   type RecordedGame,
   type ReportOverview,
   type ReportStatus,
@@ -154,6 +157,8 @@ export interface Api {
   getReportOverview(): Promise<ReportOverview>;
   getRatings(game?: string): Promise<PlayerRating[]>;
   getRating(userId: number, game?: string): Promise<PlayerRating>;
+  /** Elo-Aenderungen, die das Backend fuer die eigene Rolle freigibt. */
+  getRatingChanges(): Promise<RatingChange[]>;
   resetRating(userId: number, input?: ResetRatingInput): Promise<PlayerRating>;
   subscribe(listener: () => void): () => void;
 }
@@ -282,6 +287,15 @@ interface WireRating {
   losses: number;
   draws: number;
   updated_at: string;
+}
+
+interface WireRatingChange {
+  session_id: number;
+  user_id: number;
+  game_type: string;
+  old_rating: number;
+  new_rating: number;
+  delta: number;
 }
 
 /* ---------------------------------------------------------- HTTP-Grundlagen */
@@ -832,6 +846,21 @@ async function getRating(userId: number, game?: string): Promise<PlayerRating> {
   );
 }
 
+function toRatingChange(wire: WireRatingChange): RatingChange {
+  return {
+    sessionId: String(wire.session_id),
+    userId: wire.user_id,
+    gameType: wire.game_type ?? "",
+    oldRating: wire.old_rating,
+    newRating: wire.new_rating,
+    delta: wire.delta,
+  };
+}
+
+async function getRatingChanges(): Promise<RatingChange[]> {
+  return (await request<WireRatingChange[]>("/rating-changes")).map(toRatingChange);
+}
+
 async function resetRating(userId: number, input: ResetRatingInput = {}): Promise<PlayerRating> {
   const wire = await request<WireRating>(`/admin/ratings/${encodeURIComponent(String(userId))}/reset`, {
     method: "POST",
@@ -920,6 +949,7 @@ export const httpApi: Api = {
   getReportOverview,
   getRatings,
   getRating,
+  getRatingChanges,
   resetRating,
   subscribe,
 };

@@ -5,16 +5,21 @@ import ConnectFourGame from "./ConnectFourGame";
 import { GameBoard } from "./games/GameBoard";
 import { GamePreview } from "./components/GamePreview";
 import { Logo } from "./components/Logo";
+import { RatingChangeInline } from "./components/RatingChangeInline";
+import { RatingInline } from "./components/RatingInline";
 import { ReportPlayer } from "./components/ReportPlayer";
 import { Avatar, Badge, Notice, Spinner } from "./components/ui";
 import { useLiveData } from "./hooks/useLiveData";
 import { useNow } from "./hooks/useNow";
 import { usePausedTime } from "./hooks/usePausedTime";
+import { useRatingChanges } from "./hooks/useRatingChanges";
+import { useSessionRatings } from "./hooks/useSessionRatings";
 import { ApiError, api } from "./lib/api";
 import { useAuth } from "./lib/auth";
 import { formatDateTime, formatDuration } from "./lib/format";
 import { findGameType, usesClassicConnectFour } from "./lib/gameTypes";
 import { installGameResultEndpoint } from "./lib/gameResultEndpoint";
+import type { RatingChangeLookup, RatingLookup } from "./lib/ratings";
 import {
   canManageSession,
   canOpenSession,
@@ -52,6 +57,14 @@ function nameOf(users: Map<number, User>, id: number): string {
   return users.get(id)?.username ?? `#${id}`;
 }
 
+function hasRatingChanges(changes: RatingChangeLookup | undefined, session: GameSession): boolean {
+  if (!changes) return false;
+  return (["red", "yellow"] as const).some((side) => {
+    const id = session.players[side];
+    return id !== 0 && changes.get(session.id)?.has(id) === true;
+  });
+}
+
 /**
  * Spielfeld-Fenster, geöffnet als Pop-up unter `/:spiel/:id`.
  *
@@ -67,6 +80,7 @@ export const GameSessionWindow: React.FC<Props> = ({ sessionId }) => {
 
   const userMap = new Map((users.data ?? []).map((user) => [user.id, user]));
   const loaded = session.data ?? null;
+  const ratings = useSessionRatings(loaded ? [loaded.gameType] : []);
   const gameType =
     (gameTypes.data ?? []).find((game) => game.name === loaded?.gameType) ??
     findGameType(loaded?.gameType ?? "");
@@ -140,6 +154,7 @@ export const GameSessionWindow: React.FC<Props> = ({ sessionId }) => {
             session={loaded}
             gameType={gameType}
             users={userMap}
+            ratings={ratings.data}
             role={user?.role}
             userId={user?.id}
           />
@@ -153,6 +168,7 @@ interface SessionBodyProps {
   session: GameSession;
   gameType: GameType | undefined;
   users: Map<number, User>;
+  ratings: RatingLookup | undefined;
   role: UserRole | undefined;
   userId: number | undefined;
 }
@@ -163,8 +179,9 @@ interface SessionBodyProps {
  * und den eingefrorenen `useConnectFour`); sobald die Sitzung einen Ausgang
  * hat, zeigt das Fenster das Endergebnis.
  */
-function SessionBody({ session, gameType, users, role, userId }: SessionBodyProps) {
+function SessionBody({ session, gameType, users, ratings, role, userId }: SessionBodyProps) {
   const games = useLiveData(() => api.listGames());
+  const ratingChanges = useRatingChanges();
   const navigate = useNavigate();
   const [feedback, setFeedback] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -262,6 +279,7 @@ function SessionBody({ session, gameType, users, role, userId }: SessionBodyProp
                   <span className={`side__dot side__dot--${side}`} aria-hidden="true" />
                   {SIDE_LABEL[side]} · {side === "red" ? "beginnt" : "antwortet"}
                 </p>
+                <RatingInline ratings={ratings} userId={session.players[side]} gameType={session.gameType} />
               </div>
             </div>
           );
@@ -382,6 +400,7 @@ function SessionBody({ session, gameType, users, role, userId }: SessionBodyProp
           session={session}
           game={game}
           users={users}
+          changes={ratingChanges.data}
           elapsed={elapsed}
           busy={busy}
           canRematch={canManage}
@@ -398,6 +417,7 @@ interface ResultPanelProps {
   session: GameSession;
   game: RecordedGame | undefined;
   users: Map<number, User>;
+  changes: RatingChangeLookup | undefined;
   elapsed: number;
   busy: boolean;
   canRematch: boolean;
@@ -410,6 +430,7 @@ function ResultPanel({
   session,
   game,
   users,
+  changes,
   elapsed,
   busy,
   canRematch,
@@ -453,6 +474,27 @@ function ResultPanel({
           ) : null}
         </dl>
       </div>
+
+      {hasRatingChanges(changes, session) ? (
+        <div className="rating-changes rating-changes--result">
+          {(["red", "yellow"] as const).map((side) => {
+            const id = session.players[side];
+            if (id === 0) return null;
+            return (
+              <span className="rating-changes__item" key={side}>
+                <span className={`side__dot side__dot--${side}`} aria-hidden="true" />
+                <span className="rating-changes__name">{nameOf(users, id)}</span>
+                <RatingChangeInline
+                  changes={changes}
+                  sessionId={session.id}
+                  userId={id}
+                  gameType={session.gameType}
+                />
+              </span>
+            );
+          })}
+        </div>
+      ) : null}
 
       <div className="result__actions">
         {canRematch ? (

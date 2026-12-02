@@ -2,6 +2,7 @@ import { Ban, ChevronRight, Flag, Pause, Play, RotateCcw, Trophy } from "lucide-
 
 import { formatDuration, formatRelative } from "../lib/format";
 import { describeMove } from "../lib/gameMoves";
+import type { RatingChangeLookup, RatingLookup } from "../lib/ratings";
 import { useNow } from "../hooks/useNow";
 import {
   SIDE_LABEL,
@@ -15,12 +16,18 @@ import {
   type User,
 } from "../types";
 import { GamePreview } from "./GamePreview";
+import { RatingChangeInline } from "./RatingChangeInline";
+import { RatingInline } from "./RatingInline";
 import { Avatar, Badge } from "./ui";
 
 interface SessionCardProps {
   session: GameSession;
   game: RecordedGame | undefined;
   users: Map<number, User>;
+  /** Elo der sichtbaren Personen; das Backend begrenzt die Sichtbarkeit. */
+  ratings?: RatingLookup;
+  /** Gespeicherte Elo-Aenderung je beendeter Partie. */
+  changes?: RatingChangeLookup;
   canOpen: boolean;
   canManage: boolean;
   onOpen: (session: GameSession) => void;
@@ -43,7 +50,19 @@ function nameOf(users: Map<number, User>, id: number | null | undefined): string
   return users.get(id)?.username ?? `#${id}`;
 }
 
-function Seat({ side, userId, users }: { side: Side; userId: number; users: Map<number, User> }) {
+function Seat({
+  side,
+  userId,
+  users,
+  ratings,
+  gameType,
+}: {
+  side: Side;
+  userId: number;
+  users: Map<number, User>;
+  ratings?: RatingLookup;
+  gameType: string;
+}) {
   const user = users.get(userId);
   return (
     <span className="seat">
@@ -51,6 +70,7 @@ function Seat({ side, userId, users }: { side: Side; userId: number; users: Map<
       {user ? <Avatar user={user} /> : null}
       <span className="seat__name">{nameOf(users, userId)}</span>
       <span className="seat__side">{SIDE_LABEL[side]}</span>
+      <RatingInline ratings={ratings} userId={userId} gameType={gameType} />
     </span>
   );
 }
@@ -59,6 +79,8 @@ export function SessionCard({
   session,
   game,
   users,
+  ratings,
+  changes,
   canOpen,
   canManage,
   onOpen,
@@ -97,22 +119,56 @@ export function SessionCard({
       </div>
 
       <div className="session__seats">
-        <Seat side="red" userId={session.players.red} users={users} />
+        <Seat
+          side="red"
+          userId={session.players.red}
+          users={users}
+          ratings={ratings}
+          gameType={session.gameType}
+        />
         <span className="session__versus" aria-hidden="true">
           gegen
         </span>
-        <Seat side="yellow" userId={session.players.yellow} users={users} />
+        <Seat
+          side="yellow"
+          userId={session.players.yellow}
+          users={users}
+          ratings={ratings}
+          gameType={session.gameType}
+        />
       </div>
 
       {session.outcome !== null ? (
-        <p className={`session__outcome session__outcome--${session.outcome}`}>
-          <Trophy aria-hidden="true" size={15} />
-          {outcomeLabel(session.outcome)}
-          {session.abortReason === "surrender" && session.surrenderedBy !== null ? (
-            <span className="session__reason">Aufgabe von {nameOf(users, session.surrenderedBy)}</span>
+        <>
+          <p className={`session__outcome session__outcome--${session.outcome}`}>
+            <Trophy aria-hidden="true" size={15} />
+            {outcomeLabel(session.outcome)}
+            {session.abortReason === "surrender" && session.surrenderedBy !== null ? (
+              <span className="session__reason">Aufgabe von {nameOf(users, session.surrenderedBy)}</span>
+            ) : null}
+            {session.abortReason === "host" ? <span className="session__reason">vom Host beendet</span> : null}
+          </p>
+          {(["red", "yellow"] as const).some(
+            (side) => session.players[side] !== 0 && changes?.get(session.id)?.has(session.players[side]),
+          ) ? (
+            <div className="rating-changes">
+              {(["red", "yellow"] as const).map((side) =>
+                session.players[side] === 0 ? null : (
+                  <span className="rating-changes__item" key={side}>
+                    <span className={`side__dot side__dot--${side}`} aria-hidden="true" />
+                    <span className="rating-changes__name">{nameOf(users, session.players[side])}</span>
+                    <RatingChangeInline
+                      changes={changes}
+                      sessionId={session.id}
+                      userId={session.players[side]}
+                      gameType={session.gameType}
+                    />
+                  </span>
+                ),
+              )}
+            </div>
           ) : null}
-          {session.abortReason === "host" ? <span className="session__reason">vom Host beendet</span> : null}
-        </p>
+        </>
       ) : null}
 
       {game ? (

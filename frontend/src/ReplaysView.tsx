@@ -5,6 +5,8 @@ import { AppShell } from "./components/AppShell";
 import { GameCard } from "./components/GameCard";
 import { EmptyState, Notice, Skeleton } from "./components/ui";
 import { useLiveData } from "./hooks/useLiveData";
+import { useRatingChanges } from "./hooks/useRatingChanges";
+import { useSessionRatings } from "./hooks/useSessionRatings";
 import { api } from "./lib/api";
 import { useNavigate } from "./router";
 import type { RecordedGame } from "./types";
@@ -28,6 +30,8 @@ const ReplaysView: React.FC = () => {
   const gameMap = new Map(typeList.map((game) => [game.name, game]));
   const userMap = new Map((users.data ?? []).map((user) => [user.id, user]));
   const filterGames = typeList.filter((game) => allGames.some((recorded) => recorded.gameType === game.name));
+  const ratings = useSessionRatings(allGames.map((game) => game.gameType));
+  const ratingChanges = useRatingChanges();
 
   const visible =
     filter === "all" ? allGames : allGames.filter((recorded) => recorded.gameType === filter);
@@ -115,6 +119,8 @@ const ReplaysView: React.FC = () => {
                 key={recorded.id}
                 game={recorded}
                 users={userMap}
+                ratings={ratings.data}
+                changes={ratingChanges.data}
                 gameLabel={gameMap.get(recorded.gameType)?.displayName}
                 onReplay={openReplay}
               />
