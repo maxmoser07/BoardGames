@@ -63,9 +63,21 @@ export class CameraMoveTracker {
     };
   }
 
-  /** Neue Ecken, z. B. nachdem das Brett anders ausgerichtet wurde. */
-  calibrate(corners: BoardCorners): void {
-    this.detector = this.createDetector(corners);
+  /**
+   * Neue Ecken, z. B. nachdem das Brett anders ausgerichtet wurde.
+   *
+   * Die gelernten Steinfarben bleiben dabei erhalten – ein Nachjustieren des
+   * Rasters während der Partie darf die Erkennung nicht zurücksetzen.
+   * `resetColors` verwirft die Farben bewusst (z. B. bei einem neuen Steinsatz).
+   */
+  calibrate(corners: BoardCorners, options: { resetColors?: boolean } = {}): void {
+    if (options.resetColors) this.detector.resetColorModel();
+    this.detector.recalibrate(corners);
+  }
+
+  /** Gelernte Steinfarben verwerfen; die nächsten Frames lernen neu. */
+  resetColorModel(): void {
+    this.detector.resetColorModel();
   }
 
   /**

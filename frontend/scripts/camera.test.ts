@@ -17,6 +17,7 @@ import {
   scaleCorners,
 } from "../src/lib/camera/geometry.ts";
 import { MoveTracker } from "../src/lib/camera/moveTracker.ts";
+import { describeRgb } from "../src/lib/camera/palette.ts";
 import { averageColor, CanvasPixelSource } from "../src/lib/camera/pixelSource.ts";
 import { refineBoardCorners } from "../src/lib/camera/refine.ts";
 import type {
@@ -49,6 +50,22 @@ function boardSource(board: BoardState, cell = 100): PixelSource {
       const col = Math.min(cols - 1, Math.max(0, Math.floor(x / cell)));
       const row = Math.min(rows - 1, Math.max(0, Math.floor(y / cell)));
       return colorOf(board[row][col]);
+    },
+  };
+}
+
+/** Synthetisches Kamerabild mit frei wählbaren Farben je Zelle. */
+function paletteSource(board: (Rgb | null)[][], cell = 100, empty: Rgb = EMPTY): PixelSource {
+  const rows = board.length;
+  const cols = rows === 0 ? 0 : board[0].length;
+
+  return {
+    width: cols * cell,
+    height: rows * cell,
+    averageColor(x: number, y: number): Rgb {
+      const col = Math.min(cols - 1, Math.max(0, Math.floor(x / cell)));
+      const row = Math.min(rows - 1, Math.max(0, Math.floor(y / cell)));
+      return board[row][col] ?? empty;
     },
   };
 }
@@ -329,6 +346,174 @@ describe("Connect-Four-Detektor", () => {
     }).detect(source, 1);
     assert.equal(flippedBoth.cells[0][6].side, "red");
     assert.equal(flippedBoth.cells[1][5].side, "yellow");
+  });
+});
+
+describe("Adaptive Farberkennung", () => {
+  const BLUE: Rgb = { r: 35, g: 90, b: 215 };
+  const PURPLE: Rgb = { r: 150, g: 55, b: 190 };
+
+  function blankBoard(): (Rgb | null)[][] {
+    return emptyBoard().map((line) => line.map(() => null as Rgb | null));
+  }
+
+  function detector(): ConnectFourDetector {
+    return new ConnectFourDetector({
+      corners: cornersFromRect({ x: 0, y: 0, width: 700, height: 600 }),
+    });
+  }
+
+  it("erkennt zwei beliebige Steinfarben und hält die Zuordnung stabil", () => {
+    const board = blankBoard();
+    board[5][0] = BLUE;
+    board[5][1] = PURPLE;
+    board[4][0] = BLUE;
+    const source = paletteSource(board);
+    const camera = detector();
+
+    const first = camera.detect(source, 1);
+    const blueSide = first.cells[5][0].side;
+    const purpleSide = first.cells[5][1].side;
+
+    assert.notEqual(blueSide, null);
+    assert.notEqual(purpleSide, null);
+    assert.notEqual(blueSide, purpleSide);
+    assert.equal(first.cells[4][0].side, blueSide);
+    assert.equal(first.cells[0][0].side, null);
+    assert.ok(first.palette?.sides.red);
+    assert.ok(first.palette?.sides.yellow);
+
+    // Derselbe Frame noch einmal: Die Seiten dürfen nicht kippen.
+    const second = camera.detect(source, 2);
+    assert.equal(second.cells[5][0].side, blueSide);
+    assert.equal(second.cells[5][1].side, purpleSide);
+    assert.equal(second.cells[0][0].side, null);
+  });
+
+  it("lernt eine zweite Steinfarbe, die erst später auftaucht", () => {
+    const board = blankBoard();
+    board[5][0] = BLUE;
+    const source = paletteSource(board);
+    const camera = detector();
+
+    const first = camera.detect(source, 1);
+    const blueSide = first.cells[5][0].side;
+    assert.notEqual(blueSide, null);
+
+    board[5][1] = PURPLE;
+    camera.detect(source, 2);
+    const third = camera.detect(source, 3);
+
+    const purpleSide = third.cells[5][1].side;
+    assert.notEqual(purpleSide, null);
+    assert.notEqual(purpleSide, blueSide);
+    assert.equal(third.cells[5][0].side, blueSide);
+  });
+
+  it("unterdrückt einzelne Ausreißer und bestätigt echte Wechsel", () => {
+    const board = blankBoard();
+    board[5][0] = RED;
+    const source = paletteSource(board);
+    const camera = detector();
+    camera.detect(source, 1);
+
+    // Ein einzelner Frame mit einem zusätzlichen Stein ist noch kein Zug.
+    board[4][0] = RED;
+    const outlier = camera.detect(source, 2);
+    assert.equal(outlier.cells[4][0].side, null);
+
+    // Verschwindet der Ausreißer, bleibt die Zelle leer.
+    board[4][0] = null;
+    const reverted = camera.detect(source, 3);
+    assert.equal(reverted.cells[4][0].side, null);
+
+    // Bleibt der Stein, wird er nach der Bestätigung übernommen.
+    board[4][0] = RED;
+    camera.detect(source, 4);
+    const confirmed = camera.detect(source, 5);
+    assert.equal(confirmed.cells[4][0].side, "red");
+  });
+
+  it("bleibt bei wechselndem Licht auf denselben Seiten", () => {
+    const board = blankBoard();
+    board[5][0] = BLUE;
+    board[5][1] = PURPLE;
+    board[4][0] = BLUE;
+    const camera = detector();
+
+    const first = camera.detect(paletteSource(board), 1);
+    const blueSide = first.cells[5][0].side;
+    const purpleSide = first.cells[5][1].side;
+    assert.notEqual(blueSide, null);
+    assert.notEqual(purpleSide, null);
+
+    // Licht wird dunkler: Alle Farben inklusive leerem Loch skalieren.
+    const dim = (color: Rgb): Rgb => ({
+      r: color.r * 0.68,
+      g: color.g * 0.68,
+      b: color.b * 0.68,
+    });
+    board[5][0] = dim(BLUE);
+    board[5][1] = dim(PURPLE);
+    board[4][0] = dim(BLUE);
+    const dimSource = paletteSource(board, 100, dim(EMPTY));
+
+    for (let frame = 2; frame <= 6; frame += 1) {
+      const result = camera.detect(dimSource, frame);
+      assert.equal(result.cells[5][0].side, blueSide);
+      assert.equal(result.cells[5][1].side, purpleSide);
+      assert.equal(result.cells[4][0].side, blueSide);
+      assert.equal(result.cells[0][0].side, null);
+    }
+  });
+
+  it("erkennt auch weiße Steine auf einem dunklen Brett", () => {
+    const board = blankBoard();
+    board[5][0] = { r: 245, g: 245, b: 245 };
+    board[5][1] = BLUE;
+    board[4][0] = { r: 245, g: 245, b: 245 };
+    const camera = detector();
+
+    const first = camera.detect(paletteSource(board), 1);
+    const whiteSide = first.cells[5][0].side;
+    const blueSide = first.cells[5][1].side;
+
+    assert.notEqual(whiteSide, null);
+    assert.notEqual(blueSide, null);
+    assert.notEqual(whiteSide, blueSide);
+    assert.equal(first.cells[4][0].side, whiteSide);
+    assert.equal(first.cells[0][0].side, null);
+  });
+
+  it("nimmt beim ersten Frame das häufigste Loch als leer an", () => {
+    const hole: Rgb = { r: 40, g: 80, b: 200 };
+    const board = blankBoard();
+    const camera = new ConnectFourDetector({
+      corners: cornersFromRect({ x: 0, y: 0, width: 700, height: 600 }),
+      model: { assumeEmptyFirstFrame: true },
+    });
+
+    // Leeres Brett mit farbigen Löchern: Nichts darf als Stein gelten.
+    const empty = camera.detect(paletteSource(board, 100, hole), 1);
+    assert.equal(empty.cells[0][0].side, null);
+    assert.equal(empty.cells[5][6].side, null);
+
+    board[5][0] = RED;
+    board[5][1] = YELLOW;
+    camera.detect(paletteSource(board, 100, hole), 2);
+    const filled = camera.detect(paletteSource(board, 100, hole), 3);
+
+    assert.equal(filled.cells[5][0].side, "red");
+    assert.equal(filled.cells[5][1].side, "yellow");
+    assert.equal(filled.cells[0][0].side, null);
+  });
+
+  it("benennt beliebige Farben für die Oberfläche", () => {
+    assert.equal(describeRgb({ r: 230, g: 30, b: 30 }), "Rot");
+    assert.equal(describeRgb({ r: 35, g: 90, b: 215 }), "Blau");
+    assert.equal(describeRgb({ r: 150, g: 55, b: 190 }), "Violett");
+    assert.equal(describeRgb({ r: 10, g: 10, b: 10 }), "Schwarz");
+    assert.equal(describeRgb({ r: 245, g: 245, b: 245 }), "Weiß");
   });
 });
 

@@ -24,9 +24,11 @@ interface Props {
   labels?: Partial<Record<Side, string>>;
   /** Abweichende Farbe, z. B. Grün für die Kamera-Seite „red“. */
   tones?: Partial<Record<Side, OddsTone>>;
+  /** Im Kamerabild gelernte Steinfarbe als CSS-Farbe (überschreibt `tones`). */
+  colors?: Partial<Record<Side, string>>;
 }
 
-export function WinOdds({ board, currentPlayer, winner, labels, tones }: Props) {
+export function WinOdds({ board, currentPlayer, winner, labels, tones, colors }: Props) {
   const odds = useMemo(() => estimateWinningOdds(board, currentPlayer), [board, currentPlayer]);
 
   const labelOf = (side: Side): string => labels?.[side] ?? SIDE_LABEL[side];
@@ -64,7 +66,7 @@ export function WinOdds({ board, currentPlayer, winner, labels, tones }: Props) 
         {odds.red > 0 ? (
           <span
             className={`c4-odds__part c4-odds__part--${toneOf("red")}`}
-            style={{ width: `${odds.red}%` }}
+            style={{ width: `${odds.red}%`, background: colors?.red }}
             aria-hidden="true"
           >
             {odds.red >= 12 ? `${odds.red}%` : null}
@@ -82,7 +84,7 @@ export function WinOdds({ board, currentPlayer, winner, labels, tones }: Props) 
         {odds.yellow > 0 ? (
           <span
             className={`c4-odds__part c4-odds__part--${toneOf("yellow")}`}
-            style={{ width: `${odds.yellow}%` }}
+            style={{ width: `${odds.yellow}%`, background: colors?.yellow }}
             aria-hidden="true"
           >
             {odds.yellow >= 12 ? `${odds.yellow}%` : null}
@@ -92,7 +94,11 @@ export function WinOdds({ board, currentPlayer, winner, labels, tones }: Props) 
 
       <ul className="c4-odds__legend">
         <li>
-          <i className={`c4-odds__dot c4-odds__dot--${toneOf("red")}`} aria-hidden="true" />
+          <i
+            className={`c4-odds__dot c4-odds__dot--${toneOf("red")}`}
+            style={colors?.red ? { background: colors.red } : undefined}
+            aria-hidden="true"
+          />
           {labelOf("red")} <strong>{odds.red} %</strong>
         </li>
         <li>
@@ -100,7 +106,11 @@ export function WinOdds({ board, currentPlayer, winner, labels, tones }: Props) 
           Unentschieden <strong>{odds.draw} %</strong>
         </li>
         <li>
-          <i className={`c4-odds__dot c4-odds__dot--${toneOf("yellow")}`} aria-hidden="true" />
+          <i
+            className={`c4-odds__dot c4-odds__dot--${toneOf("yellow")}`}
+            style={colors?.yellow ? { background: colors.yellow } : undefined}
+            aria-hidden="true"
+          />
           {labelOf("yellow")} <strong>{odds.yellow} %</strong>
         </li>
       </ul>

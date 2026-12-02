@@ -48,7 +48,9 @@ export interface UseCameraMoveTrackerResult {
   start: () => Promise<void>;
   stop: () => void;
   reset: () => void;
-  calibrate: (corners: BoardCorners) => void;
+  calibrate: (corners: BoardCorners, options?: { resetColors?: boolean }) => void;
+  /** Gelernte Steinfarben verwerfen und neu lernen. */
+  resetColorModel: () => void;
   /** Ecken am erkannten Lochraster ausrichten; `null`, wenn das Bild nicht reicht. */
   snapCalibration: (corners: BoardCorners) => BoardCorners | null;
 }
@@ -148,8 +150,15 @@ export function useCameraMoveTracker(
     logIdRef.current = 0;
   }, []);
 
-  const calibrate = useCallback((corners: BoardCorners): void => {
-    trackerRef.current?.calibrate(corners);
+  const calibrate = useCallback(
+    (corners: BoardCorners, options?: { resetColors?: boolean }): void => {
+      trackerRef.current?.calibrate(corners, options);
+    },
+    [],
+  );
+
+  const resetColorModel = useCallback((): void => {
+    trackerRef.current?.resetColorModel();
   }, []);
 
   const snapCalibration = useCallback((corners: BoardCorners): BoardCorners | null => {
@@ -178,6 +187,7 @@ export function useCameraMoveTracker(
     stop,
     reset,
     calibrate,
+    resetColorModel,
     snapCalibration,
   };
 }

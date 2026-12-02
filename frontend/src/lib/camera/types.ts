@@ -52,6 +52,16 @@ export interface CellObservation {
   color: Rgb;
 }
 
+/**
+ * Die vom Detektor gelernten Farben. `empty` ist das leere Loch, `sides`
+ * enthält je Seite die tatsächlich gemessene Steinfarbe. Die Oberfläche kann
+ * damit beliebige Steinfarben beschriften und darstellen.
+ */
+export interface DetectedPalette {
+  empty: Rgb | null;
+  sides: Record<Side, Rgb | null>;
+}
+
 /** Optionaler Verweis auf das Bild, aus dem ein Zug erkannt wurde. */
 export interface FrameReference {
   index?: number;
@@ -68,6 +78,8 @@ export interface BoardObservation {
   /** Aufnahmezeitpunkt in Millisekunden seit Epoche. */
   capturedAt: number;
   frame?: FrameReference;
+  /** Gelernte Farben der leeren Löcher und beider Seiten. */
+  palette?: DetectedPalette;
 }
 
 /**
@@ -105,6 +117,44 @@ export interface ColorThresholds {
   maxHueDistance: number;
 }
 
+/**
+ * Einstellungen des adaptiven Farbmodells. Alle Werte sind optional; die
+ * Standardwerte sind auf ein ruhiges Kamerabild mit 2–4 Bildern pro Sekunde
+ * ausgelegt.
+ */
+export interface AdaptiveColorModelOptions {
+  /**
+   * Farbabstand (Delta E), um den eine neue Farbe die aktuelle Zuordnung einer
+   * Zelle schlagen muss, bevor sie wechselt. Verhindert Flackern.
+   */
+  switchMargin?: number;
+  /** Mindest-Farbabstand zum leeren Loch, damit eine Farbe als Stein zählt. */
+  minChipDistance?: number;
+  /** Glättung der Zellfarbe über die Zeit (0..1, höher = schneller). */
+  smoothing?: number;
+  /**
+   * Ab diesem Farbabstand (Delta E) springt die geglättete Zellfarbe direkt
+   * auf den neuen Wert. So reagiert ein neu gesetzter Stein sofort, während
+   * kleines Rauschen weiterhin geglättet wird.
+   */
+  snapDistance?: number;
+  /** Lernrate der gelernten Referenzfarben (0..1). */
+  learningRate?: number;
+  /** Lernrate der leeren Zelle (0..1). */
+  emptyLearningRate?: number;
+  /** So viele Frames muss ein Wechsel bestätigt werden. */
+  confirmationFrames?: number;
+  /** Ab diesem Farbabstand gilt eine Farbe als nicht mehr sicher zuordenbar. */
+  maxMatchDistance?: number;
+  /**
+   * Beim ersten Frame nach dem Zurücksetzen das häufigste Loch als leer
+   * annehmen. Sinnvoll, wenn die Kalibrierung auf dem leeren Brett passiert –
+   * auch bei farbigen Löchern, die sonst wie Steine aussehen könnten.
+   * Standard: `false`.
+   */
+  assumeEmptyFirstFrame?: boolean;
+}
+
 export interface ConnectFourDetectorOptions {
   corners: BoardCorners;
   layout?: BoardLayout;
@@ -130,6 +180,13 @@ export interface ConnectFourDetectorOptions {
    * Sicht von Rot ist die unterste Reihe dann oben im Bild.
    */
   flipY?: boolean;
+  /**
+   * Adaptive Farberkennung: Die Steinfarben werden aus dem Bild gelernt,
+   * statt feste Rot-/Gelb-/Grün-Bereiche zu erwarten. Standard: `true`.
+   */
+  adaptive?: boolean;
+  /** Feineinstellung des adaptiven Farbmodells. */
+  model?: AdaptiveColorModelOptions;
 }
 
 /** Ein aus dem Kamerabild abgeleiteter Zug. */

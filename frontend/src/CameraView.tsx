@@ -22,12 +22,15 @@ import {
   cellSizeAt,
   cornersFromRect,
   createHomography,
+  describeRgb,
   flipCorners,
+  rgbToHex,
+  rgbToHsv,
   scaleCorners,
   toConnectFourMoves,
   winnerOf,
 } from "./lib/camera";
-import type { BoardCorners, BoardState, Point, Side } from "./lib/camera";
+import type { BoardCorners, BoardState, Point, Rgb, Side } from "./lib/camera";
 import { useNavigate } from "./router";
 import "./CameraView.css";
 
@@ -45,32 +48,61 @@ const CORNER_HANDLES = [
 
 type CornerKey = (typeof CORNER_HANDLES)[number]["key"];
 
-type ChipPalette = "yellow-green" | "red-yellow";
+type Tone = "red" | "yellow" | "green";
 
 interface SideDisplay {
   label: string;
-  tone: "red" | "yellow" | "green";
+  tone: Tone;
+  /** Gelernte Steinfarbe als CSS-Farbe; `null`, solange sie noch unbekannt ist. */
+  color: string | null;
 }
 
 /**
- * Physische Steinfarben. Intern bleibt es bei den Seiten "red"/"yellow", weil
- * Datenhaltung und Spiel-Logik nur diese kennen. Grün wird auf "red" abgebildet
- * und in der Kamera-Ansicht als Grün dargestellt.
+ * Interne Seiten bleiben "red"/"yellow", weil Datenhaltung und Spiel-Logik nur
+ * diese kennen. Beschriftung und Farbe kommen aber aus dem Kamerabild: Die
+ * Erkennung lernt die tatsächlichen Steinfarben, egal ob blau, lila, orange
+ * oder klassisch rot/gelb.
  */
-const CHIP_PALETTES: Record<ChipPalette, { sides: Record<Side, SideDisplay> }> = {
-  "yellow-green": {
-    sides: {
-      red: { label: "Grün", tone: "green" },
-      yellow: { label: "Gelb", tone: "yellow" },
-    },
-  },
-  "red-yellow": {
-    sides: {
-      red: { label: "Rot", tone: "red" },
-      yellow: { label: "Gelb", tone: "yellow" },
-    },
-  },
+const FALLBACK_SIDES: Record<Side, SideDisplay> = {
+  red: { label: "Rot", tone: "red", color: null },
+  yellow: { label: "Gelb", tone: "yellow", color: null },
 };
+
+/** Grobe CSS-Tonklasse für Bausteine, die nur Rot/Gelb/Grün kennen. */
+function toneForRgb(rgb: Rgb): Tone {
+  const { h, s, v } = rgbToHsv(rgb);
+  if (s < 0.2 || v < 0.12) return "green";
+  if (h < 40 || h >= 330) return "red";
+  if (h < 85) return "yellow";
+  return "green";
+}
+
+/** Beschriftung und Farbe einer Seite aus der gelernten Palette ableiten. */
+function sideDisplayFor(side: Side, rgb: Rgb | null): SideDisplay {
+  if (rgb === null) return FALLBACK_SIDES[side];
+  return {
+    label: describeRgb(rgb),
+    tone: toneForRgb(rgb),
+    color: rgbToHex(rgb),
+  };
+}
+
+/** Weicher Farbverlauf für einen erkannten Stein in der Brettvorschau. */
+function chipBackground(color: string): string {
+  return (
+    `radial-gradient(circle at 34% 28%, ` +
+    `color-mix(in srgb, ${color} 55%, #fff) 0%, ` +
+    `${color} 55%, ` +
+    `color-mix(in srgb, ${color} 78%, #000) 100%)`
+  );
+}
+
+/** Ersatzfarbe für den Overlay-Kreis, solange noch keine Steinfarbe gelernt ist. */
+function toneColor(tone: Tone): string {
+  if (tone === "red") return "#e0444b";
+  if (tone === "yellow") return "#e8a417";
+  return "#2fbf62";
+}
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -126,6 +158,13 @@ const CameraView: React.FC = () => {
   } = useCameraMoveTracker({
     calibration: INITIAL_CORNERS,
     intervalMs: 500,
+    detection: {
+      model: {
+        // Die Kalibrierung passiert auf dem leeren Brett. Damit funktionieren
+        // auch farbige Löcher, ohne dass sie als Steine gelten.
+        assumeEmptyFirstFrame: true,
+      },
+    },
   });
 
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -139,7 +178,6 @@ const CameraView: React.FC = () => {
   const [flipX, setFlipX] = useState(false);
   const [flipY, setFlipY] = useState(false);
   const [dragging, setDragging] = useState<CornerKey | null>(null);
-  const [palette, setPalette] = useState<ChipPalette>("yellow-green");
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -160,8 +198,30 @@ const CameraView: React.FC = () => {
     return { red, yellow };
   }, [board]);
 
-  const nextSide: Side = counts.red === counts.yellow ? "red" : "yellow";
-  const sideDisplay = CHIP_PALETTES[palette].sides;
+  // Die Seitenzuordnung ist bei beliebigen Steinfarben willkürlich. Wer zuerst
+  // gezogen hat, ergibt sich daher aus dem ersten erkannten Zug – nicht daraus,
+  // welche Seite intern "red" heißt.
+  const nextSide: Side = useMemo(() => {
+    if (moves.length > 0) {
+      const first = moves[0].side;
+      return moves.length % 2 === 0 ? first : first === "red" ? "yellow" : "red";
+    }
+    return counts.red <= counts.yellow ? "red" : "yellow";
+  }, [moves, counts]);
+  const sideDisplay = useMemo<Record<Side, SideDisplay>>(() => {
+    const learned = observation?.palette?.sides ?? null;
+    return {
+      red: sideDisplayFor("red", learned?.red ?? null),
+      yellow: sideDisplayFor("yellow", learned?.yellow ?? null),
+    };
+  }, [observation]);
+  const learnedColors = useMemo(
+    () => ({
+      red: sideDisplay.red.color ?? undefined,
+      yellow: sideDisplay.yellow.color ?? undefined,
+    }),
+    [sideDisplay],
+  );
 
   // Kurzes Live-Feedback, sobald der Tracker einen Stein bestaetigt hat. Die
   // Anzeige wird aus den Zuegen abgeleitet; der Zeitgeber markiert sie nach
@@ -230,7 +290,7 @@ const CameraView: React.FC = () => {
         : "Raster automatisch am Lochmuster ausgerichtet.",
     );
 
-    calibrate(flipCorners(aligned, flipX, flipY));
+    calibrate(flipCorners(aligned, flipX, flipY), { resetColors: true });
     reset();
     setCalibrated(true);
     setEditing(false);
@@ -433,16 +493,13 @@ const CameraView: React.FC = () => {
         const size = cellSizeAt(transform, BOARD_LAYOUT, row, col);
         const radius = Math.max(2, Math.min(size.width, size.height) * 0.36);
 
-        const tone = sideDisplay[side].tone;
+        context.save();
+        context.globalAlpha = 0.82;
         context.beginPath();
         context.arc(point.x, point.y, radius, 0, Math.PI * 2);
-        context.fillStyle =
-          tone === "green"
-            ? "rgba(47, 191, 98, 0.82)"
-            : tone === "red"
-              ? "rgba(224, 68, 75, 0.82)"
-              : "rgba(232, 164, 23, 0.85)";
+        context.fillStyle = sideDisplay[side].color ?? toneColor(sideDisplay[side].tone);
         context.fill();
+        context.restore();
         context.lineWidth = Math.max(1, radius * 0.14);
         context.strokeStyle = "rgba(255, 255, 255, 0.72)";
         context.stroke();
@@ -555,6 +612,11 @@ const CameraView: React.FC = () => {
               <div className="camera-flash" role="status" aria-live="polite">
                 <span
                   className={`camera-dot camera-dot--${sideDisplay[flashMove.side].tone}`}
+                  style={
+                    sideDisplay[flashMove.side].color
+                      ? { background: sideDisplay[flashMove.side].color ?? undefined }
+                      : undefined
+                  }
                   aria-hidden="true"
                 />
                 <span>
@@ -624,16 +686,25 @@ const CameraView: React.FC = () => {
                     : "Kamera aus"}
             </span>
 
-            <label className="camera-palette">
-              <span>Steine</span>
-              <select
-                value={palette}
-                onChange={(event) => setPalette(event.target.value as ChipPalette)}
-              >
-                <option value="yellow-green">Gelb / Grün</option>
-                <option value="red-yellow">Rot / Gelb</option>
-              </select>
-            </label>
+            <div className="camera-palette" aria-live="polite">
+              <span>Erkannte Steine</span>
+              {(["red", "yellow"] as const).map((side) => (
+                <span className="camera-palette__item" key={side}>
+                  <i
+                    className="camera-dot"
+                    style={
+                      sideDisplay[side].color
+                        ? { background: sideDisplay[side].color ?? undefined }
+                        : undefined
+                    }
+                    aria-hidden="true"
+                  />
+                  {sideDisplay[side].color === null
+                    ? "wird gelernt …"
+                    : sideDisplay[side].label}
+                </span>
+              ))}
+            </div>
 
             {status === "running" ? (
               <>
@@ -707,9 +778,10 @@ const CameraView: React.FC = () => {
               <p className="camera-hint">
                 Ziehe die vier Punkte auf die äußeren Ecken des Rasters, nicht auf den Rahmen
                 des Bretts. Beim Übernehmen richtet die App das Raster zusätzlich automatisch
-                am Lochmuster aus – ein paar Pixel Ungenauigkeit sind also kein Problem. Die
-                Vorschau ist bewusst nicht gespiegelt, damit die Erkennung dieselben Pixel wie
-                das Kamerabild nutzt.
+                am Lochmuster aus – ein paar Pixel Ungenauigkeit sind also kein Problem. Das
+                aktuelle Bild wird dabei als leeres Brett gelernt: Räume das Brett vorher,
+                wenn du eine neue Partie startest. Die Vorschau ist bewusst nicht gespiegelt,
+                damit die Erkennung dieselben Pixel wie das Kamerabild nutzt.
               </p>
             </>
           ) : null}
@@ -751,10 +823,16 @@ const CameraView: React.FC = () => {
                 {board.map((line, row) =>
                   line.map((cell, col) => {
                     const confidence = observation?.cells[row]?.[col]?.confidence ?? null;
+                    const display = cell === null ? null : sideDisplay[cell];
                     return (
                       <span
                         key={`${row}-${col}`}
-                        className={`camera-board__cell ${cell === null ? "" : sideDisplay[cell].tone}`}
+                        className={`camera-board__cell ${display === null ? "" : display.tone}`}
+                        style={
+                          display?.color
+                            ? { background: chipBackground(display.color) }
+                            : undefined
+                        }
                         title={
                           confidence === null
                             ? undefined
@@ -776,6 +854,11 @@ const CameraView: React.FC = () => {
                   <>
                     <span
                       className={`camera-dot camera-dot--${sideDisplay[nextSide].tone}`}
+                      style={
+                        sideDisplay[nextSide].color
+                          ? { background: sideDisplay[nextSide].color ?? undefined }
+                          : undefined
+                      }
                       aria-hidden="true"
                     />
                     {sideDisplay[nextSide].label} ist am Zug.
@@ -793,6 +876,7 @@ const CameraView: React.FC = () => {
                 winner={winner}
                 labels={{ red: sideDisplay.red.label, yellow: sideDisplay.yellow.label }}
                 tones={{ red: sideDisplay.red.tone, yellow: sideDisplay.yellow.tone }}
+                colors={learnedColors}
               />
 
               <CameraAnalysis
@@ -806,6 +890,7 @@ const CameraView: React.FC = () => {
                 winner={winner}
                 labels={{ red: sideDisplay.red.label, yellow: sideDisplay.yellow.label }}
                 tones={{ red: sideDisplay.red.tone, yellow: sideDisplay.yellow.tone }}
+                colors={learnedColors}
               />
 
               {baselineEmpty === false ? (
@@ -882,6 +967,11 @@ const CameraView: React.FC = () => {
                         <span className="camera-move__side">
                           <span
                             className={`camera-dot camera-dot--${sideDisplay[move.side].tone}`}
+                            style={
+                              sideDisplay[move.side].color
+                                ? { background: sideDisplay[move.side].color ?? undefined }
+                                : undefined
+                            }
                             aria-hidden="true"
                           />
                           {sideDisplay[move.side].label}

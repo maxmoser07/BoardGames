@@ -36,6 +36,8 @@ interface Props {
   winner: Side | "draw" | null;
   labels: Record<Side, string>;
   tones: Record<Side, Tone>;
+  /** Im Kamerabild gelernte Steinfarbe als CSS-Farbe (überschreibt `tones`). */
+  colors?: Partial<Record<Side, string>>;
 }
 
 const GRADES: readonly MoveGrade[] = ["best", "good", "inaccuracy", "blunder"];
@@ -61,6 +63,7 @@ export function CameraAnalysis({
   winner,
   labels,
   tones,
+  colors,
 }: Props) {
   const now = useNow(1000);
   const detection = useMemo(
@@ -184,6 +187,7 @@ export function CameraAnalysis({
               <p className="camera-analysis__latest">
                 <span
                   className={`camera-dot camera-dot--${tones[latest.side]}`}
+                  style={colors?.[latest.side] ? { background: colors[latest.side] } : undefined}
                   aria-hidden="true"
                 />
                 Letzter Zug: {labels[latest.side]} in Spalte {latest.column + 1} ·{" "}
@@ -202,6 +206,11 @@ export function CameraAnalysis({
                     <span className="camera-assessment__move">
                       <span
                         className={`camera-dot camera-dot--${tones[assessment.side]}`}
+                        style={
+                          colors?.[assessment.side]
+                            ? { background: colors[assessment.side] }
+                            : undefined
+                        }
                         aria-hidden="true"
                       />
                       Zug {assessment.turn} · Spalte {assessment.column + 1}

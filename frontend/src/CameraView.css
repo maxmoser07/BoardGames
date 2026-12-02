@@ -169,6 +169,18 @@
   cursor: pointer;
 }
 
+.camera-palette__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.15rem 0.5rem;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 .camera-orientation {
   display: flex;
   flex-wrap: wrap;
