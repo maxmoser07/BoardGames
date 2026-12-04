@@ -79,6 +79,4 @@ import { CameraMoveTracker } from "./cameraTracker.ts";
 import type { CameraMoveTrackerOptions } from "./types";
 
 /** Kurzform für Connect Four: Kamera + Detektor + Tracker in einem Aufruf. */
-export function createConnectFourCamera(options: CameraMoveTrackerOptions): CameraMoveTracker {
-  return new CameraMoveTracker(options);
-}
+export { TicTacToeDetector, estimateTicTacToeOdds, toTicTacToeMoves, TIC_TAC_TOE_LAYOUT, boardStateToTicTacToe, ticTacToeToBoardState } from "./ticTacToe.ts";
