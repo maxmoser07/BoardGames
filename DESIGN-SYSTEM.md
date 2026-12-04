@@ -178,14 +178,14 @@ Additional primitives: `.badge` + tone modifiers, `.chip` + role modifiers,
 | `/auth/callback` | `AuthLayout`-style solo | `.auth--solo`, `.auth__status-icon`, spinner/alert states |
 | `/games/:name` setup | window header | `.detail-head`, `.panel`, `.mode__option`, `.picker`, `.rules`, `.form` |
 | `/play`, `/play/:name` | window header | `.tiles` with play CTA, `.notice--info`, game board + side panels |
-| `/sessions` | `AppShell` | `.hero`, `.panel`, `.session`, `.moves`, `.preview`, `.badge--*` |
-| `/replays`, `/replays/:id` | `AppShell` | `.replay`, `.replay__stage`, `.replay__moves`, `.replay__scrubber`, `.panel` |
+| `/sessions` | `AppShell` | `.hero`, `.panel`, `.session`, `.moves`, `.preview`, `.badge--*`, `.rating-inline` (Spiele- und Gesamtelo), `.rating-changes` (alt → neu, Delta) |
+| `/replays`, `/replays/:id` | `AppShell` | `.replay`, `.replay__stage`, `.replay__moves`, `.replay__scrubber`, `.panel`, `.rating-inline`, `.rating-change` |
 | `/ratings` | `AppShell` | `.hero`, `.rating-games`/`.rating-games__tab` (Spiel-Umschaltung), `.rating-row`, `.rating-tier--*`, `.rating-reset` |
 | `/profile` | `AppShell` | `.detail-head`, `.card`, `.rating`, `.rating-game-row` (Wertung je Spiel), `.friend-row`, `.friend-block`, `.list` |
 | `/reports` | `AppShell` | `.hero`, `.panel`, `ReportVisualisation` (`.viz__*`) |
 | `/admin/games` | `AppShell` | `.game-form`, `.game-editor`, `.list`, `.badge` |
 | `/camera` | `AppShell` | `.camera-*` (CameraView.css), `.board-game` |
-| game window `/:game/:id` | `.window` | `.window__*`, `.player`, `.board`, board styles from `games.css` / `ConnectFour.css` |
+| game window `/:game/:id` | `.window` | `.window__*`, `.player`, `.rating-inline`, `.result`, `.rating-changes--result`, `.board`, board styles from `games.css` / `ConnectFour.css` |
 
 `frontend/src/ConnectFour.tsx`, `useConnectFour.ts` and `ConnectFour.css` remain
 untouched as required; they consume the same global tokens and therefore follow

@@ -134,6 +134,21 @@ pub struct PlayerRating {
     pub updated_at: String,
 }
 
+/// Elo-Aenderung einer Person in einer konkreten Partie.
+///
+/// Zwei Zeilen pro Partie und Person: `game_type` ist der technische Spielname
+/// bzw. `''` fuer das Gesamtrating. `delta` ist die tatsaechliche Aenderung
+/// `new_rating - old_rating` (nach dem Clamp auf 100..4000).
+#[derive(Debug, Serialize, Deserialize, sqlx::FromRow)]
+pub struct RatingChange {
+    pub session_id: u64,
+    pub user_id: u64,
+    pub game_type: String,
+    pub old_rating: i32,
+    pub new_rating: i32,
+    pub delta: i32,
+}
+
 /// Freund:in einer Person aus `users`.
 #[derive(Debug, Serialize, Deserialize, sqlx::FromRow)]
 pub struct Friend {

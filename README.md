@@ -899,6 +899,18 @@ bei `1000`; die Grenzen sind `100` bis `4000`.
 `admin` erhalten die vollständige Rangliste. `GET /api/ratings/{id}` ist für
 `player` auf die eigene Kennung beschränkt (sonst `403`).
 
+Die Oberfläche zeigt diese Werte auch direkt in Sitzungskarten, im Spielfenster
+und bei den Wiedergaben: Spielelo und Gesamtelo nebeneinander. Sichtbar sind nur
+Personen, deren Rating die API für die eigene Rolle zurückgibt – Spieler:innen
+also die eigene Wertung, Hosts und Admins alle Mitwirkenden.
+
+Nach einer gewerteten Partie speichert `rating_changes` den Stand vor und nach
+dem Spiel, getrennt für Spiel- und Gesamtelo. Ergebnispanel, Sitzungskarten und
+Wiedergaben zeigen daraus `alt → neu (+16)` beziehungsweise `(-16)`. Die Route
+`GET /api/rating-changes` liefert Spieler:innen die Änderungen ihrer eigenen Partien
+– einschließlich der Gegenseite –, Hosts und Admins alle Partien. Ältere Partien
+haben noch keine gespeicherten Änderungen; bei ihnen entfällt die Anzeige.
+
 `POST /api/admin/ratings/{id}/reset` setzt standardmäßig auf `1000` und löscht
 Siege, Niederlagen und Remis. Mit `{"rating": 1234, "reset_stats": false}`
 bleibt die Statistik erhalten. Der alte Wert, die Administration und ein

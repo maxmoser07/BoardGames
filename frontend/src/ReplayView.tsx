@@ -13,8 +13,12 @@ import {
 
 import { GamePreview } from "./components/GamePreview";
 import { Logo } from "./components/Logo";
+import { RatingChangeInline } from "./components/RatingChangeInline";
+import { RatingInline } from "./components/RatingInline";
 import { Avatar, Badge, Notice, Spinner } from "./components/ui";
 import { useLiveData } from "./hooks/useLiveData";
+import { useRatingChanges } from "./hooks/useRatingChanges";
+import { useSessionRatings } from "./hooks/useSessionRatings";
 import { api } from "./lib/api";
 import { formatDateTime, formatDuration } from "./lib/format";
 import { describeMove } from "./lib/gameMoves";
@@ -58,6 +62,8 @@ const ReplayView: React.FC<Props> = ({ gameId }) => {
   const navigate = useNavigate();
 
   const game = (games.data ?? []).find((candidate) => candidate.id === gameId) ?? null;
+  const ratings = useSessionRatings(game ? [game.gameType] : []);
+  const ratingChanges = useRatingChanges();
   const gameType =
     (gameTypes.data ?? []).find((candidate) => candidate.name === game?.gameType) ??
     findGameType(game?.gameType ?? "");
@@ -354,6 +360,17 @@ const ReplayView: React.FC<Props> = ({ gameId }) => {
                     {user ? <Avatar user={user} /> : null}
                     <span className={`side__dot side__dot--${side}`} aria-hidden="true" />
                     <span className="replay__player-name">{nameOf(userMap, id)}</span>
+                    {id !== null ? (
+                      <RatingInline ratings={ratings.data} userId={id} gameType={game.gameType} />
+                    ) : null}
+                    {id !== null ? (
+                      <RatingChangeInline
+                        changes={ratingChanges.data}
+                        sessionId={game.sessionId}
+                        userId={id}
+                        gameType={game.gameType}
+                      />
+                    ) : null}
                     <span className="replay__player-side">{SIDE_LABEL[side]}</span>
                   </li>
                 );

@@ -287,6 +287,18 @@ export interface PlayerRating {
   updatedAt: string;
 }
 
+/** Elo-Aenderung einer Person in einer konkreten, beendeten Partie. */
+export interface RatingChange {
+  sessionId: string;
+  userId: number;
+  /** `""` für das Gesamtrating, sonst der technische Spielname. */
+  gameType: string;
+  oldRating: number;
+  newRating: number;
+  /** Tatsächliche Aenderung nach dem Clamp auf 100..4000. */
+  delta: number;
+}
+
 export interface ResetRatingInput {
   /** Zielwert; ohne Angabe gilt der Standardwert 1000. */
   rating?: number;

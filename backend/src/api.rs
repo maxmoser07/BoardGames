@@ -19,7 +19,7 @@ use sqlx::{MySql, QueryBuilder, Transaction};
 
 use crate::db::{
     AdminUser, AuthUser, Friend, FriendRequestRow, GameMove, GameType, PlayerRating, PlayerReport,
-    Session, SessionPlayer, User, UserProfile,
+    RatingChange, Session, SessionPlayer, User, UserProfile,
 };
 
 pub const CONNECT_FOUR: &str = "connect-four";
@@ -389,6 +389,7 @@ pub fn router() -> Router<MySqlPool> {
         .route("/api/demo-data", delete(delete_demo_data))
         .route("/api/ratings", get(list_ratings))
         .route("/api/ratings/{id}", get(read_rating))
+        .route("/api/rating-changes", get(list_rating_changes))
         .route(
             "/api/admin/ratings/{id}/reset",
             post(reset_rating),
@@ -1705,6 +1706,42 @@ pub async fn read_rating(
     Ok(Json(json!(rating)))
 }
 
+/// Elo-Aenderungen der gespeicherten Partien.
+///
+/// Hosts und Admins sehen alle. Spieler:innen bekommen die Aenderungen genau
+/// der Sitzungen, an denen sie selbst einen Platz hatten – also auch die der
+/// Gegenseite mit altem und neuem Wert, aber keine fremden Partien. Wer nur
+/// zuschaut, sieht dementsprechend keine Elo-Aenderung.
+pub async fn list_rating_changes(
+    State(pool): State<MySqlPool>,
+    user: CurrentUser,
+) -> Result<Json<Value>, ApiError> {
+    const ALL: &str = "
+        SELECT session_id, user_id, game_type, old_rating, new_rating, delta
+        FROM rating_changes
+        ORDER BY session_id DESC, game_type, user_id";
+    const OWN_SESSIONS: &str = "
+        SELECT rc.session_id, rc.user_id, rc.game_type, rc.old_rating, rc.new_rating, rc.delta
+        FROM rating_changes rc
+        JOIN game_session_players p
+          ON p.session_id = rc.session_id AND p.user_id = ?
+        ORDER BY rc.session_id DESC, rc.game_type, rc.user_id";
+
+    let rows = if user.can_create_sessions {
+        sqlx::query_as::<_, RatingChange>(ALL)
+            .fetch_all(&pool)
+            .await
+            .map_err(internal)?
+    } else {
+        sqlx::query_as::<_, RatingChange>(OWN_SESSIONS)
+            .bind(user.id)
+            .fetch_all(&pool)
+            .await
+            .map_err(internal)?
+    };
+    Ok(Json(json!(rows)))
+}
+
 async fn fetch_rating(
     pool: &MySqlPool,
     id: u64,
@@ -1903,11 +1940,47 @@ async fn store_rating(
     Ok(())
 }
 
+/// Haelts den Stand vor und nach dieser Partie fest. Das Frontend zeigt daraus
+/// "1000 -> 1016 (+16)", auch wenn sich das Rating inzwischen weitergeaendert
+/// hat. Laeuft ein Schreiben versehentlich zweimal, bleibt die letzte Aenderung
+/// mit dem dann gueltigen Rating konsistent.
+async fn store_rating_change(
+    tx: &mut Transaction<'_, MySql>,
+    session_id: u64,
+    user_id: u64,
+    game_type: &str,
+    old_rating: i32,
+    new_rating: i32,
+) -> Result<(), ApiError> {
+    sqlx::query(
+        "INSERT INTO rating_changes
+             (session_id, user_id, game_type, old_rating, new_rating, delta)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE
+             old_rating = VALUES(old_rating),
+             new_rating = VALUES(new_rating),
+             delta = VALUES(delta)",
+    )
+    .bind(session_id)
+    .bind(user_id)
+    .bind(game_type)
+    .bind(old_rating)
+    .bind(new_rating)
+    .bind(new_rating - old_rating)
+    .execute(&mut **tx)
+    .await
+    .map_err(internal)?;
+    Ok(())
+}
+
 /// Verbucht ein Ergebnis fuer zwei bekannte Konten in einer bestimmten
 /// Wertung (`game_type`). `score_a` ist 1 fuer einen Sieg von A, 0.5 fuer Remis
-/// und 0 fuer eine Niederlage.
+/// und 0 fuer eine Niederlage. `session_id` verknuepft die Aenderung mit der
+/// Partie, damit sie spaeter angezeigt werden kann.
+#[allow(clippy::too_many_arguments)]
 async fn record_rating_result(
     tx: &mut Transaction<'_, MySql>,
+    session_id: u64,
     user_a: u64,
     user_b: u64,
     game_type: &str,
@@ -1941,6 +2014,8 @@ async fn record_rating_result(
         drawn,
     )
     .await?;
+    store_rating_change(tx, session_id, user_a, game_type, rating_a, new_a).await?;
+    store_rating_change(tx, session_id, user_b, game_type, rating_b, new_b).await?;
     Ok(())
 }
 
@@ -1951,6 +2026,7 @@ async fn record_rating_result(
 /// jeweiligen Gegner-Rating fortgeschrieben.
 async fn record_rating_for_players(
     tx: &mut Transaction<'_, MySql>,
+    session_id: u64,
     players: &[SessionPlayer],
     game_type: &str,
     outcome: &str,
@@ -1972,9 +2048,9 @@ async fn record_rating_for_players(
         0.0
     };
     // Zuerst die spielspezifische Wertung, dann die Sammelzeile.
-    record_rating_result(tx, red, yellow, game_type, score_red).await?;
+    record_rating_result(tx, session_id, red, yellow, game_type, score_red).await?;
     if game_type != "" {
-        record_rating_result(tx, red, yellow, "", score_red).await?;
+        record_rating_result(tx, session_id, red, yellow, "", score_red).await?;
     }
     Ok(())
 }
@@ -2314,9 +2390,9 @@ pub async fn surrender_session(
     // sonst aendert sich das Rating nur, wenn beide Konten bekannt sind.
     if session.friendly == 0 && session.demo == 0 {
         if let Some(winner_user) = player_id_of(&players, winner) {
-            record_rating_result(&mut tx, winner_user, dto.user_id, &session.game_type, 1.0).await?;
+            record_rating_result(&mut tx, id, winner_user, dto.user_id, &session.game_type, 1.0).await?;
             if session.game_type != "" {
-                record_rating_result(&mut tx, winner_user, dto.user_id, "", 1.0).await?;
+                record_rating_result(&mut tx, id, winner_user, dto.user_id, "", 1.0).await?;
             }
         }
     }
@@ -2760,7 +2836,7 @@ async fn persist_result(
     // Beide Sitzplaetze muessen einem Konto gehoeren; bei Ad-hoc-Partien aus
     // `/play` sind sie anonym und das Rating bleibt unveraendert.
     if rate {
-        record_rating_for_players(&mut tx, &players, game_name, outcome, winner).await?;
+        record_rating_for_players(&mut tx, session_id, &players, game_name, outcome, winner).await?;
     }
 
     tx.commit().await.map_err(internal)?;

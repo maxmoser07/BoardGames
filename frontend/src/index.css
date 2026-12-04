@@ -3171,6 +3171,7 @@ a {
 .replay__players li {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 0.4rem;
 }
 
@@ -3434,6 +3435,117 @@ a {
   grid-column: 1 / -1;
   font-size: 0.73rem;
   color: var(--text-dim);
+}
+
+/* Inline Elo next to a player in sessions, games and replays */
+.rating-inline {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.25rem;
+  padding: 0.05rem 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--text-dim);
+  font-size: 0.7rem;
+  line-height: 1.4;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.rating-inline__value {
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 750;
+}
+
+.rating-inline__value--overall {
+  font-weight: 650;
+}
+
+.rating-inline__label {
+  font-size: 0.62rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.rating-inline__sep {
+  color: var(--text-dim);
+}
+
+/* Elo change of one finished game: old value -> new value (delta) */
+.rating-changes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.1rem;
+  margin-top: 0.5rem;
+}
+
+.rating-changes--result {
+  margin-top: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.rating-changes__item {
+  display: inline-flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.45rem;
+  font-size: 0.75rem;
+}
+
+.rating-changes__name {
+  color: var(--text);
+  font-weight: 680;
+}
+
+.rating-change {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.1rem;
+}
+
+.rating-change__row {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  color: var(--text-dim);
+  font-size: 0.72rem;
+  line-height: 1.4;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.rating-change__label {
+  font-size: 0.62rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.rating-change__value {
+  color: var(--text);
+  font-weight: 650;
+}
+
+.rating-change__arrow {
+  color: var(--text-dim);
+}
+
+.rating-change__delta {
+  font-weight: 750;
+}
+
+.rating-change__row--up .rating-change__delta {
+  color: var(--success);
+}
+
+.rating-change__row--down .rating-change__delta {
+  color: var(--danger);
 }
 
 /* Rating panel inside the profile */

@@ -297,6 +297,16 @@ if ($aliceAfter -le $aliceBefore -or $bobAfter -ge $bobBefore) {
 }
 Write-Host "  gewertete Partie: Alice $aliceBefore -> $aliceAfter, Bob $bobBefore -> $bobAfter"
 
+# Die Aenderungen stehen dauerhaft je Partie und Person - auch das Gesamtrating.
+$changes = Ok (Send GET "/rating-changes") "/rating-changes"
+$aliceChange = $changes | Where-Object { $_.session_id -eq [int]$rated.id -and $_.user_id -eq 2 -and $_.game_type -eq "" }
+$bobChange = $changes | Where-Object { $_.session_id -eq [int]$rated.id -and $_.user_id -eq 3 -and $_.game_type -eq "" }
+if (-not $aliceChange -or -not $bobChange) { throw "Elo-Aenderungen der gewerteten Partie fehlen" }
+if ([int]$aliceChange.delta -ne ($aliceAfter - $aliceBefore) -or [int]$bobChange.delta -ne ($bobAfter - $bobBefore)) {
+  throw "Gespeicherte Deltas weichen vom Ratingunterschied ab"
+}
+Write-Host "  Elo-Aenderungen gespeichert: Alice $($aliceChange.delta), Bob $($bobChange.delta)"
+
 Write-Host "`n== Administration =="
 $script:token = $adminToken
 $adminUsers = Ok (Send GET "/admin/users") "/admin/users"
