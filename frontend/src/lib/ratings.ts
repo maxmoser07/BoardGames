@@ -54,9 +54,8 @@ export type RatingLookup = Map<number, RatingPair>;
 
 /**
  * Fasst die Antworten von `GET /ratings` und `GET /ratings?game=…` zusammen.
- * Das Backend liefert fuer fehlende Zeilen bereits den Standardwert und – fuer
- * Spieler:innen – nur die eigene Zeile; hier wird lediglich pro Person das
- * Spiel-Rating neben dem Gesamtrating einsortiert.
+ * Das Backend liefert fuer fehlende Zeilen bereits den Standardwert; hier wird
+ * lediglich pro Person das Spiel-Rating neben dem Gesamtrating einsortiert.
  */
 export function buildRatingLookup(rows: readonly PlayerRating[]): RatingLookup {
   const lookup: RatingLookup = new Map();

@@ -110,10 +110,11 @@ Expect (Send GET "/ratings" -token "") "ratings ohne Token" 401
 Expect (Send GET "/reports/visualisation" -token "") "Meldungs-Visualisierung ohne Token" 401
 Expect (Send POST "/sessions" '{"game_type":"connect-four","host_id":1,"players":{"red":2,"yellow":3}}' -token "") "Sitzung ohne Token" 401
 Expect (Send GET "/users" -token $aliceToken) "users als Player" 200
-$playerRatings = @(Ok (Send GET "/ratings" -token $aliceToken) "Player liest eigenes Rating")
-if ($playerRatings.Count -ne 1) { throw "Player sieht $($playerRatings.Count) Ratings statt nur dem eigenen" }
-if ($playerRatings[0].user_id -ne 2) { throw "Player sieht ein fremdes Rating" }
-Write-Host "  Player-Rating: $($playerRatings[0].username) ($($playerRatings[0].rating))"
+$playerRatings = @(Ok (Send GET "/ratings" -token $aliceToken) "Player liest globale Rangliste")
+if ($playerRatings.Count -le 1) { throw "Player sieht keine globale Rangliste" }
+if (-not ($playerRatings | Where-Object { $_.user_id -eq 2 })) { throw "Player fehlt in der Rangliste" }
+if (-not ($playerRatings | Where-Object { $_.user_id -eq 3 })) { throw "Player sieht keine anderen Spieler:innen" }
+Write-Host "  Globale Rangliste: $($playerRatings.Count) Eintraege, Top: $($playerRatings[0].username) ($($playerRatings[0].rating))"
 Ok (Send GET "/ratings/2" -token $aliceToken) "Player liest eigenes Rating" | Out-Null
 Expect (Send GET "/ratings/3" -token $aliceToken) "Player liest fremdes Rating" 403
 Expect (Send GET "/reports/visualisation" -token $aliceToken) "Player liest Meldungs-Visualisierung" 403

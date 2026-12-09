@@ -23,12 +23,12 @@ const MIN_RATING = 100;
 const MAX_RATING = 4000;
 
 /**
- * Rangliste aller Spieler:innen. Admins koennen ein Rating hier zuruecksetzen,
- * wenn eine Partie falsch gewertet wurde oder ein Ergebnis rueckgaengig gemacht
- * werden soll. Der alte Wert wird im Backend protokolliert.
+ * Globale Rangliste aller Spieler:innen. Jede angemeldete Person sieht alle
+ * Elo-Werte und die eigene Position; die eigene Zeile ist hervorgehoben.
  *
- * Regulaere Spieler:innen sehen ausschliesslich ihr eigenes Rating; die
- * vollstaendige Rangliste ist Hosts und Admins vorbehalten.
+ * Admins koennen ein Rating hier zuruecksetzen, wenn eine Partie falsch
+ * gewertet wurde oder ein Ergebnis rueckgaengig gemacht werden soll. Der alte
+ * Wert wird im Backend protokolliert.
  *
  * Die Umschaltung oben waehlt das Gesamtrating (`""`) oder die getrennte
  * Wertung eines einzelnen Spiels. Jede Partie zaehlt fuer beide.
@@ -47,9 +47,8 @@ const RatingsView: React.FC = () => {
   );
 
   const ratings = useLiveData<PlayerRating[]>(() => {
-    if (leaderboard) return api.getRatings(selectedGame || undefined);
-    if (!user) return Promise.resolve([]);
-    return api.getRating(user.id, selectedGame || undefined).then((rating) => [rating]);
+    if (!leaderboard) return Promise.resolve([]);
+    return api.getRatings(selectedGame || undefined);
   });
   const canReset = isAdmin(user?.role);
 
@@ -81,6 +80,8 @@ const RatingsView: React.FC = () => {
     null,
   );
   const own = user ? rows.find((row) => row.userId === user.id) : undefined;
+  const ownIndex = own ? rows.findIndex((row) => row.userId === own.userId) : -1;
+  const ownRank = ownIndex >= 0 ? ownIndex + 1 : null;
 
   const selectedLabel = selectedGame
     ? (playableGames.find((game) => game.name === selectedGame)?.displayName ?? selectedGame)
@@ -146,110 +147,6 @@ const RatingsView: React.FC = () => {
     </>
   );
 
-  if (!leaderboard) {
-    const tier = own ? ratingTier(own.rating) : null;
-    return (
-      <AppShell active="ratings">
-        {notices}
-
-        <section className="hero">
-          <div className="hero__text">
-            <p className="hero__eyebrow">
-              <Trophy aria-hidden="true" size={15} />
-              Mein Rating
-            </p>
-            <h1 className="hero__title">Dein Rating</h1>
-            <p className="hero__lead">
-              Dein Elo-Wert aus beendeten Partien. Die vollständige Rangliste sehen Hosts und
-              die Administration.
-            </p>
-          </div>
-
-          <dl className="hero__stats">
-            <div className="stat">
-              <dt className="stat__value">{own ? formatRating(own.rating) : "–"}</dt>
-              <dd className="stat__label">Rating</dd>
-            </div>
-            <div className="stat">
-              <dt className="stat__value">{tier ? RATING_TIER_LABEL[tier] : "–"}</dt>
-              <dd className="stat__label">Stufe</dd>
-            </div>
-            <div className="stat">
-              <dt className="stat__value">{own && own.gamesPlayed > 0 ? `${winRate(own)} %` : "–"}</dt>
-              <dd className="stat__label">Siegquote</dd>
-            </div>
-            <div className="stat">
-              <dt className="stat__value">{own ? own.gamesPlayed : "–"}</dt>
-              <dd className="stat__label">gewertete Partien</dd>
-            </div>
-          </dl>
-        </section>
-
-        <RatingGameSelector
-          games={playableGames}
-          selected={selectedGame}
-          onSelect={selectGame}
-        />
-
-        <section className="card panel" aria-labelledby="panel-own-rating">
-          <header className="panel__head">
-            <span className="panel__icon" aria-hidden="true">
-              <Trophy size={18} />
-            </span>
-            <div>
-              <h2 className="panel__title" id="panel-own-rating">
-                Mein Rating
-              </h2>
-              <p className="panel__subtitle">{selectedLabel} · nur dein eigener Wert</p>
-            </div>
-          </header>
-
-          {ratings.loading ? (
-            <Skeleton rows={4} />
-          ) : own ? (
-            <dl className="meta-list" style={{ margin: 0 }}>
-              <div className="meta-list__row">
-                <dt>Rating</dt>
-                <dd>{formatRating(own.rating)}</dd>
-              </div>
-              <div className="meta-list__row">
-                <dt>Stufe</dt>
-                <dd>
-                  <span className={`rating-tier rating-tier--${tier}`}>
-                    {tier ? RATING_TIER_LABEL[tier] : "–"}
-                  </span>
-                </dd>
-              </div>
-              <div className="meta-list__row">
-                <dt>Partien</dt>
-                <dd>{own.gamesPlayed}</dd>
-              </div>
-              <div className="meta-list__row">
-                <dt>Siege / Niederlagen / Remis</dt>
-                <dd>
-                  {own.wins} / {own.losses} / {own.draws}
-                </dd>
-              </div>
-              <div className="meta-list__row">
-                <dt>Siegquote</dt>
-                <dd>{own.gamesPlayed > 0 ? `${winRate(own)} %` : "–"}</dd>
-              </div>
-              <div className="meta-list__row">
-                <dt>Zuletzt gewertet</dt>
-                <dd>{formatDateTime(own.updatedAt)}</dd>
-              </div>
-            </dl>
-          ) : (
-            <EmptyState icon={Trophy} title="Noch kein Rating">
-              Sobald eine Partie mit zwei registrierten Konten gewertet ist, erscheint dein
-              Wert hier.
-            </EmptyState>
-          )}
-        </section>
-      </AppShell>
-    );
-  }
-
   return (
     <AppShell active="ratings">
       {notices}
@@ -262,8 +159,9 @@ const RatingsView: React.FC = () => {
           </p>
           <h1 className="hero__title">Spieler-Ratings</h1>
           <p className="hero__lead">
-            Elo-Werte aus beendeten Partien. Ein Sieg gegen eine stärkere Person bringt
-            mehr Punkte; ein Remis gibt beiden Seiten die Hälfte.
+            Die globale Rangliste aller Spieler:innen. Deine Zeile ist hervorgehoben, damit du
+            deinen Platz im Vergleich siehst. Ein Sieg gegen eine stärkere Person bringt mehr
+            Punkte; ein Remis gibt beiden Seiten die Hälfte.
           </p>
         </div>
 
@@ -283,6 +181,10 @@ const RatingsView: React.FC = () => {
           <div className="stat">
             <dt className="stat__value">{own ? formatRating(own.rating) : "–"}</dt>
             <dd className="stat__label">dein Rating</dd>
+          </div>
+          <div className="stat">
+            <dt className="stat__value">{ownRank ? `${ownRank}.` : "–"}</dt>
+            <dd className="stat__label">dein Platz</dd>
           </div>
         </dl>
       </section>
@@ -304,6 +206,7 @@ const RatingsView: React.FC = () => {
             </h2>
             <p className="panel__subtitle">
               {selectedLabel} · {rows.length} Einträge
+              {ownRank ? ` · dein Platz: ${ownRank}.` : ""}
               {canReset ? " · Admins können Ratings zurücksetzen" : ""}
             </p>
           </div>
@@ -316,8 +219,13 @@ const RatingsView: React.FC = () => {
             {rows.map((row, index) => {
               const tier = ratingTier(row.rating);
               const isEditing = editing === row.userId;
+              const isOwn = own?.userId === row.userId;
               return (
-                <li key={row.userId} className="rating-row">
+                <li
+                  key={row.userId}
+                  className={`rating-row${isOwn ? " rating-row--own" : ""}`}
+                  aria-current={isOwn ? "true" : undefined}
+                >
                   <span className="rating-row__rank" aria-label={`Platz ${index + 1}`}>
                     {index + 1}
                   </span>
@@ -325,6 +233,7 @@ const RatingsView: React.FC = () => {
                   <div className="rating-row__main">
                     <div className="rating-row__head">
                       <strong className="rating-row__name">{row.username}</strong>
+                      {isOwn ? <span className="rating-row__you">Du</span> : null}
                       <span className={`rating-tier rating-tier--${tier}`}>
                         {RATING_TIER_LABEL[tier]}
                       </span>

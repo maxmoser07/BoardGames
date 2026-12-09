@@ -148,7 +148,6 @@ export function AppShell({ active, children }: AppShellProps) {
               <>
                 {primaryNav.map(({ path, label, icon: Icon, match }) => {
                   const isActive = active === match;
-                  const text = match === "ratings" && user?.role === "player" ? "Mein Rating" : label;
                   return (
                     <button
                       key={path}
@@ -158,7 +157,7 @@ export function AppShell({ active, children }: AppShellProps) {
                       onClick={() => go(path)}
                     >
                       <Icon aria-hidden="true" size={16} />
-                      {text}
+                      {label}
                     </button>
                   );
                 })}
@@ -179,7 +178,6 @@ export function AppShell({ active, children }: AppShellProps) {
                       <div className="shell__dropdown-menu">
                         {secondaryNav.map(({ path, label, icon: Icon, match }) => {
                           const isActive = active === match;
-                          const text = match === "ratings" && user?.role === "player" ? "Mein Rating" : label;
                           return (
                             <button
                               key={path}
@@ -189,7 +187,7 @@ export function AppShell({ active, children }: AppShellProps) {
                               onClick={() => go(path)}
                             >
                               <Icon aria-hidden="true" size={15} />
-                              {text}
+                              {label}
                             </button>
                           );
                         })}

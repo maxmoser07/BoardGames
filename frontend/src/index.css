@@ -3291,6 +3291,22 @@ a {
   background: var(--surface-2);
 }
 
+/* Eigene Zeile in der globalen Rangliste. */
+.rating-row--own {
+  border-color: var(--border-accent);
+  background: var(--accent-soft);
+}
+
+.rating-row__you {
+  padding: 0.06rem 0.5rem;
+  border: 1px solid var(--border-accent);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--accent-strong);
+  font-size: 0.65rem;
+  font-weight: 750;
+}
+
 .rating-row__rank {
   width: 1.7rem;
   text-align: center;

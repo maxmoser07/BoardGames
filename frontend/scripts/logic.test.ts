@@ -535,9 +535,9 @@ describe("Rollenmatrix", () => {
     assert.equal(canViewReports("admin"), true);
   });
 
-  it("gibt die volle Rangliste nur Hosts und Admins", () => {
+  it("gibt die globale Rangliste allen angemeldeten Rollen", () => {
     assert.equal(canViewLeaderboard(undefined), false);
-    assert.equal(canViewLeaderboard("player"), false);
+    assert.equal(canViewLeaderboard("player"), true);
     assert.equal(canViewLeaderboard("host"), true);
     assert.equal(canViewLeaderboard("admin"), true);
   });

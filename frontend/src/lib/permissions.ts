@@ -30,9 +30,9 @@ export function canViewReports(role: UserRole | undefined): boolean {
   return role === "admin";
 }
 
-/** Die Rangliste mit allen Konten ist Hosts und Admins vorbehalten. */
+/** Die globale Rangliste ist fuer alle angemeldeten Rollen sichtbar. */
 export function canViewLeaderboard(role: UserRole | undefined): boolean {
-  return role === "admin" || role === "host";
+  return role !== undefined;
 }
 
 /** Die Kamera-/Brettverfolgung ist ein Werkzeug fuer Hosts und Admins. */

@@ -1638,17 +1638,17 @@ impl RatingQuery {
     }
 }
 
-/// Alle Ratings, absteigend. Hosts und Admins sehen die Rangliste, Spieler:innen
-/// ausschliesslich ihr eigenes Rating. `?game=<name>` liefert die Rangliste
-/// eines einzelnen Spiels, ohne Parameter die Gesamtwertung.
+/// Alle Ratings, absteigend. Die Rangliste ist fuer alle angemeldeten Rollen
+/// sichtbar, damit auch Spieler:innen ihren Platz im Vergleich zu allen anderen
+/// sehen. `?game=<name>` liefert die Rangliste eines einzelnen Spiels, ohne
+/// Parameter die Gesamtwertung.
 pub async fn list_ratings(
     State(pool): State<MySqlPool>,
-    user: CurrentUser,
+    _user: CurrentUser,
     Query(query): Query<RatingQuery>,
 ) -> Result<Json<Value>, ApiError> {
-    let own_only = user.role == "player";
     let game_type = query.game_type();
-    let sql = if own_only {
+    let ratings = sqlx::query_as::<_, PlayerRating>(
         "SELECT u.id AS user_id, COALESCE(r.game_type, ?) AS game_type, u.username, u.role,
                 COALESCE(r.rating, ?) AS rating,
                 COALESCE(r.games_played, 0) AS games_played,
@@ -1660,30 +1660,14 @@ pub async fn list_ratings(
          FROM users u
          LEFT JOIN player_ratings r
                 ON r.user_id = u.id AND r.game_type = ?
-         WHERE u.id = ?
-         ORDER BY rating DESC, games_played DESC, u.username"
-    } else {
-        "SELECT u.id AS user_id, COALESCE(r.game_type, ?) AS game_type, u.username, u.role,
-                COALESCE(r.rating, ?) AS rating,
-                COALESCE(r.games_played, 0) AS games_played,
-                COALESCE(r.wins, 0) AS wins,
-                COALESCE(r.losses, 0) AS losses,
-                COALESCE(r.draws, 0) AS draws,
-                CAST(DATE_FORMAT(COALESCE(r.updated_at, u.created_at),
-                                 '%Y-%m-%dT%H:%i:%sZ') AS CHAR) AS updated_at
-         FROM users u
-         LEFT JOIN player_ratings r
-                ON r.user_id = u.id AND r.game_type = ?
-         ORDER BY rating DESC, games_played DESC, u.username"
-    };
-    let mut query = sqlx::query_as::<_, PlayerRating>(sql)
-        .bind(game_type)
-        .bind(DEFAULT_RATING)
-        .bind(game_type);
-    if own_only {
-        query = query.bind(user.id);
-    }
-    let ratings = query.fetch_all(&pool).await.map_err(internal)?;
+         ORDER BY rating DESC, games_played DESC, u.username",
+    )
+    .bind(game_type)
+    .bind(DEFAULT_RATING)
+    .bind(game_type)
+    .fetch_all(&pool)
+    .await
+    .map_err(internal)?;
     Ok(Json(json!(ratings)))
 }
 

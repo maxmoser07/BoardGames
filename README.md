@@ -7,8 +7,8 @@ spielunabhängig. Während der Partie zeigt das Brett laufend geschätzte
 Gewinnchancen und einen Zugtipp; die Bewertung läuft vollständig im Browser.
 Dazu kommen eine Webcam-Erkennung für ein physisches Brett samt Live-Feedback
 zur Erkennungsqualität und Zuganalyse, Freundschaftsanfragen im Profil und eine
-rollenabhängige Oberfläche: Spieler:innen sehen ihr eigenes Rating, Hosts
-zusätzlich Sitzungen, Kamera und Rangliste, Admins zusätzlich Meldungen,
+rollenabhängige Oberfläche: Spieler:innen sehen ihr Rating in der globalen
+Rangliste, Hosts zusätzlich Sitzungen und Kamera, Admins zusätzlich Meldungen,
 Ratings, Benutzer- und Spieleverwaltung. Gespeicherte Partien lassen sich unter
 `/replays` von allen Rollen Zug für Zug nachspielen.
 
@@ -273,7 +273,7 @@ ohnehin verboten wäre.
 | Sitzungsübersicht `/sessions`            | nein          | ja               | ja                |
 | Verläufe nachspielen `/replays`          | ja            | ja               | ja                |
 | Kamera-/Brettverfolgung `/camera`        | nein          | ja               | ja                |
-| Rangliste `/ratings`                     | eigenes Rating | Rangliste       | Rangliste         |
+| Rangliste `/ratings`                     | ja            | ja               | ja                |
 | Meldungs-Visualisierung `/reports`       | nein          | nein             | ja                |
 | Meldungen verwalten (Details)            | nein          | nein             | ja                |
 | Rating zurücksetzen                      | nein          | nein             | ja                |
@@ -294,16 +294,16 @@ einmal im Backend (`backend/src/api.rs`).
 
 | Rolle  | Navigation                                      | Darf                                                          |
 | ------ | ----------------------------------------------- | ------------------------------------------------------------- |
-| player | Spiele, Direkt spielen, Verläufe, Mein Rating, Profil | spielen, Verläufe nachspielen und das eigene Rating sehen |
-| host   | zusätzlich Sitzungen, Kamera, Rangliste         | eigene Sitzungen anlegen, pausieren, fortsetzen, beenden       |
+| player | Spiele, Direkt spielen, Verläufe, Rangliste, Profil | spielen, Verläufe nachspielen und die globale Rangliste sehen |
+| host   | zusätzlich Sitzungen, Kamera                    | eigene Sitzungen anlegen, pausieren, fortsetzen, beenden       |
 | admin  | zusätzlich Meldungs- und Spieleverwaltung        | alles, auch fremde Sitzungen, Ratings, Meldungen, Benutzer und den Spielekatalog |
 
 Die Meldungsseite ist ausschließlich für Admins sichtbar; Spieler:innen und
-Hosts bekommen dort eine Kein-Zugriff-Meldung. Admins sehen auf `/ratings` pro
-Person einen Inline-Reset mit Zielwert und optionalem Grund. Die vollständige
-Rangliste ist Hosts und Admins vorbehalten, Spieler:innen sehen nur ihr eigenes
-Rating. Die Kamera-/Brettverfolgung unter `/camera` ist ebenfalls auf Hosts und
-Admins beschränkt.
+Hosts bekommen dort eine Kein-Zugriff-Meldung. Auf `/ratings` sehen alle
+angemeldeten Rollen die globale Rangliste; die eigene Zeile ist hervorgehoben und
+der eigene Platz steht in den Kennzahlen. Admins sehen zusätzlich pro Person
+einen Inline-Reset mit Zielwert und optionalem Grund. Die Kamera-/Brettverfolgung
+unter `/camera` ist auf Hosts und Admins beschränkt.
 
 Die Anmeldung liegt in `frontend/src/lib/auth.ts`: Login und Registrierung
 speichern Token und Profil, `api.ts` schickt `Authorization: Bearer …` mit und
@@ -312,9 +312,10 @@ meldet bei `401` lokal ab.
 ## Oberfläche (Frontend)
 
 React-/Vite-Oberfläche für Connect-Four-Sitzungen: anmelden, spielen, als Host
-Sitzungen anlegen und die Rangliste einsehen. Spieler:innen sehen ihr eigenes
-Rating; Admins verwalten zusätzlich Meldungen, Ratings und Benutzer. Die Rechte
-kommen aus derselben Datenbank wie im Backend (`v_user_permissions`).
+Sitzungen anlegen und die globale Rangliste einsehen. Spieler:innen sehen dort
+alle Ratings und ihren eigenen Platz; Admins verwalten zusätzlich Meldungen,
+Ratings und Benutzer. Die Rechte kommen aus derselben Datenbank wie im Backend
+(`v_user_permissions`).
 
 ```bash
 npm install
@@ -358,7 +359,7 @@ frontend/src/
   SessionsView.tsx         Sitzungen und Verläufe unter /sessions (host/admin)
   ReplaysView.tsx          gespeicherte Partien unter /replays (alle Rollen)
   ReplayView.tsx           Wiedergabe einer Partie unter /replays/:id
-  RatingsView.tsx          eigenes Rating bzw. Rangliste, Admin-Reset pro Person
+  RatingsView.tsx          globale Rangliste mit eigener Hervorhebung, Admin-Reset
   ReportsView.tsx          Meldungs-Visualisierung und Verwaltung (admin)
   GamesAdminView.tsx       Spiele anlegen, bearbeiten und löschen unter /admin/games (admin)
   ProfileView.tsx          eigenes Profil unter /profile inkl. Rating und Freundschaften
@@ -476,10 +477,10 @@ sofortige Siege, Blockaden, entschiedene Partien und die Reproduzierbarkeit.
 
 ### Rangliste und Rating-Reset
 
-`/ratings` zeigt für Hosts und Admins alle Konten absteigend nach Elo-Wert, mit
-Siegen, Niederlagen, Remis, Siegquote und einer Stufe (Bronze bis Platin).
-Reguläre Spieler:innen sehen dort ausschließlich ihr eigenes Rating, die
-zugehörige Stufe und ihre Statistik. Die Ableitungen liegen in `lib/ratings.ts`;
+`/ratings` zeigt allen angemeldeten Rollen die globale Rangliste aller Konten
+absteigend nach Elo-Wert, mit Siegen, Niederlagen, Remis, Siegquote und einer
+Stufe (Bronze bis Platin). Die eigene Zeile ist hervorgehoben; die Kennzahlen
+nennen zusätzlich den eigenen Platz. Die Ableitungen liegen in `lib/ratings.ts`;
 die Werte selbst vergibt das Backend nach beendeten Partien.
 
 Admins bekommen pro Zeile „Zurücksetzen“: Das Formular schickt einen Zielwert
@@ -576,7 +577,7 @@ werden. Alternativ lässt sie sich über die Benutzerverwaltung
 | `/replays`         | alle gespeicherten Partien, nach Spiel filterbar               | angemeldet                 |
 | `/replays/:id`     | Wiedergabe einer Partie: Brett, Züge, Ergebnis                 | angemeldet                 |
 | `/camera`          | Kamera-/Brettverfolgung                                        | host/admin                 |
-| `/ratings`         | eigenes Rating (player) bzw. Rangliste und Admin-Reset         | angemeldet                 |
+| `/ratings`         | globale Rangliste mit eigener Position, Admin-Reset            | angemeldet                 |
 | `/reports`         | Meldungs-Visualisierung und Verwaltung                         | admin                      |
 | `/admin/games`     | Spiele im Katalog anlegen und löschen                          | admin                      |
 | `/profile`         | eigenes Profil inkl. Rating und Freundschaften                 | angemeldet                 |
@@ -865,7 +866,7 @@ Datenzugriff der Oberfläche. Die Tabelle nennt deshalb auch die passende
 | POST    | `/api/games/{game_name}/results`        | Partie eines beliebigen Spiels speichern | `recordGame`           | `game_sessions`, `moves` |
 | GET     | `/api/games/results`                    | alle Verläufe aller Spiele             | `listGames`             | `game_sessions`, `moves` |
 | DELETE  | `/api/demo-data`                        | Beispielpartie löschen (nur Admin)     | `clearDemoData`         | dito |
-| GET     | `/api/ratings`                          | eigenes Rating (player) bzw. Rangliste (host/admin) | `getRatings` | `users`, `player_ratings` |
+| GET     | `/api/ratings`                          | globale Rangliste (alle Rollen)        | `getRatings`            | `users`, `player_ratings` |
 | GET     | `/api/ratings/{id}`                     | Rating einer Person; player nur das eigene | `getRating`        | dito |
 | POST    | `/api/admin/ratings/{id}/reset`         | Rating zurücksetzen (nur Admin)        | `resetRating`           | `player_ratings`, `rating_resets` |
 | GET     | `/api/reports`                          | Spieler-Meldungen (nur Admin; Filter: status, reported_user_id, reporter_id) | `getReports` | `player_reports` |
@@ -895,14 +896,14 @@ Niederlage oder Remis, ebenso eine Aufgabe. Anonyme Ad-hoc-Partien aus `/play`
 und abgebrochene Sitzungen lassen die Ratings unverändert. Neue Konten starten
 bei `1000`; die Grenzen sind `100` bis `4000`.
 
-`GET /api/ratings` liefert für `player` nur die eigene Zeile; `host` und
-`admin` erhalten die vollständige Rangliste. `GET /api/ratings/{id}` ist für
-`player` auf die eigene Kennung beschränkt (sonst `403`).
+`GET /api/ratings` liefert allen angemeldeten Rollen die vollständige globale
+Rangliste, optional gefiltert nach Spiel. `GET /api/ratings/{id}` ist für
+`player` weiterhin auf die eigene Kennung beschränkt (sonst `403`); die
+Rangliste selbst enthält aber bereits alle Konten.
 
 Die Oberfläche zeigt diese Werte auch direkt in Sitzungskarten, im Spielfenster
-und bei den Wiedergaben: Spielelo und Gesamtelo nebeneinander. Sichtbar sind nur
-Personen, deren Rating die API für die eigene Rolle zurückgibt – Spieler:innen
-also die eigene Wertung, Hosts und Admins alle Mitwirkenden.
+und bei den Wiedergaben: Spielelo und Gesamtelo nebeneinander. Sichtbar sind
+alle Mitwirkenden, weil die Rangliste für alle Rollen dieselben Werte liefert.
 
 Nach einer gewerteten Partie speichert `rating_changes` den Stand vor und nach
 dem Spiel, getrennt für Spiel- und Gesamtelo. Ergebnispanel, Sitzungskarten und
