@@ -75,8 +75,15 @@ export type {
   TrackedMove,
 } from "./types";
 
-import { CameraMoveTracker } from "./cameraTracker.ts";
-import type { CameraMoveTrackerOptions } from "./types";
-
-/** Kurzform für Connect Four: Kamera + Detektor + Tracker in einem Aufruf. */
-export { TicTacToeDetector, estimateTicTacToeOdds, toTicTacToeMoves, TIC_TAC_TOE_LAYOUT, boardStateToTicTacToe, ticTacToeToBoardState } from "./ticTacToe.ts";
+/** Tic Tac Toe: Formererkennung und Minimax-Bewertung. */
+export {
+  TicTacToeDetector,
+  estimateTicTacToeOdds,
+  toTicTacToeMoves,
+  TIC_TAC_TOE_LAYOUT,
+  TIC_TAC_TOE_MARK,
+  boardStateToTicTacToe,
+  ticTacToeToBoardState,
+  ticTacToeBoardAfter,
+  emptyTicTacToeGrid,
+} from "./ticTacToe.ts";

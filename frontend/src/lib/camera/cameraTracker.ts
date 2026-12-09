@@ -16,9 +16,10 @@ import { MoveTracker } from "./moveTracker.ts";
 import { refineBoardCorners } from "./refine.ts";
 import type {
   BoardCorners,
+  BoardDetector,
   CameraMoveTrackerOptions,
   TrackerEvent,
-} from "./types";
+} from "./types.ts";
 
 export class CameraMoveTracker {
   readonly tracker: MoveTracker;
@@ -27,7 +28,7 @@ export class CameraMoveTracker {
   private readonly options: CameraMoveTrackerOptions;
   private readonly listeners = new Set<(event: TrackerEvent) => void>();
   private readonly unsubscribeTracker: () => void;
-  private detector: ConnectFourDetector;
+  private detector: BoardDetector;
   private timer: ReturnType<typeof setInterval> | null = null;
 
   constructor(options: CameraMoveTrackerOptions) {
@@ -71,13 +72,13 @@ export class CameraMoveTracker {
    * `resetColors` verwirft die Farben bewusst (z. B. bei einem neuen Steinsatz).
    */
   calibrate(corners: BoardCorners, options: { resetColors?: boolean } = {}): void {
-    if (options.resetColors) this.detector.resetColorModel();
-    this.detector.recalibrate(corners);
+    if (options.resetColors) this.detector.resetColorModel?.();
+    this.detector.recalibrate?.(corners);
   }
 
   /** Gelernte Steinfarben verwerfen; die nächsten Frames lernen neu. */
   resetColorModel(): void {
-    this.detector.resetColorModel();
+    this.detector.resetColorModel?.();
   }
 
   /**
@@ -133,7 +134,10 @@ export class CameraMoveTracker {
     this.listeners.clear();
   }
 
-  private createDetector(corners: BoardCorners): ConnectFourDetector {
+  private createDetector(corners: BoardCorners): BoardDetector {
+    if (this.options.createDetector) {
+      return this.options.createDetector(corners, this.options.layout);
+    }
     return new ConnectFourDetector({
       corners,
       layout: this.options.layout,

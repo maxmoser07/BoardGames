@@ -58,6 +58,7 @@ export class MoveTracker {
   private readonly minConfidence: number;
   private readonly confirmationFrames: number;
   private readonly resetThreshold: number;
+  private readonly gravity: boolean;
   private readonly now: () => number;
   private readonly listeners = new Set<Listener>();
 
@@ -73,6 +74,7 @@ export class MoveTracker {
     this.minConfidence = options.minConfidence ?? 0.5;
     this.confirmationFrames = Math.max(1, options.confirmationFrames ?? 2);
     this.resetThreshold = Math.min(1, Math.max(0, options.resetThreshold ?? 0.5));
+    this.gravity = options.gravity ?? true;
     this.now = options.now ?? (() => Date.now());
     this.boardState = emptyBoard(this.layout);
   }
@@ -191,12 +193,13 @@ export class MoveTracker {
     }
 
     // Von unten nach oben: Mehrere gleichzeitig erkannte Steine in einer Spalte
-    // werden so in der Reihenfolge übernommen, in der sie gefallen sind.
-    added.sort((a, b) => b.row - a.row || a.col - b.col);
+    // werden so in der Reihenfolge übernommen, in der sie gefallen sind. Bei
+    // freier Platzierung (ohne Gravitation) ist die Reihenfolge beliebig.
+    if (this.gravity) added.sort((a, b) => b.row - a.row || a.col - b.col);
 
     for (const candidate of added) {
       if (this.boardState[candidate.row][candidate.col] !== null) continue;
-      if (!this.isSupported(candidate.row, candidate.col)) continue;
+      if (this.gravity && !this.isSupported(candidate.row, candidate.col)) continue;
 
       this.boardState[candidate.row][candidate.col] = candidate.side;
       const move: TrackedMove = {

@@ -651,3 +651,306 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* =============================================================================
+   Kamera-Studio – beide Spiele gleichzeitig sichtbar.
+   ========================================================================== */
+
+.camera-picker {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.camera-picker__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.35rem 1.5rem;
+}
+
+.camera-picker__head p {
+  max-width: 62ch;
+  font-size: 0.86rem;
+  color: var(--text-dim);
+}
+
+.camera-picker__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr));
+  gap: 1rem;
+}
+
+.camera-game-card {
+  --game-accent: var(--accent);
+  position: relative;
+  display: grid;
+  gap: 0.85rem;
+  padding: 1rem 1.1rem 0.9rem;
+  text-align: left;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  cursor: pointer;
+  transition:
+    border-color var(--speed) var(--ease),
+    box-shadow var(--speed) var(--ease),
+    transform var(--speed) var(--ease);
+}
+
+.camera-game-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  background: linear-gradient(90deg, var(--game-accent), transparent 78%);
+  opacity: 0.65;
+}
+
+.camera-game-card:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--game-accent) 40%, var(--border));
+  box-shadow: var(--shadow-md);
+}
+
+.camera-game-card:focus-visible {
+  outline: none;
+  box-shadow: var(--ring), var(--shadow-md);
+}
+
+.camera-game-card--active {
+  border-color: color-mix(in srgb, var(--game-accent) 55%, var(--border));
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--game-accent) 24%, transparent),
+    var(--shadow-md);
+}
+
+.camera-game-card--active::before {
+  opacity: 1;
+}
+
+.camera-game-card__head {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.camera-game-card__badge {
+  display: grid;
+  place-items: center;
+  width: 2.2rem;
+  height: 2.2rem;
+  flex: none;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--game-accent) 14%, var(--surface));
+  color: var(--game-accent);
+  font-size: 1.05rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.camera-game-card__title {
+  display: grid;
+  gap: 0.05rem;
+  flex: 1;
+  min-width: 0;
+}
+
+.camera-game-card__title strong {
+  font-size: 1.02rem;
+  font-weight: 720;
+}
+
+.camera-game-card__title span {
+  font-size: 0.74rem;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  color: var(--text-dim);
+}
+
+.camera-game-card__state {
+  flex: none;
+  padding: 0.18rem 0.55rem;
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+  color: var(--text-dim);
+  font-size: 0.68rem;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.camera-game-card__state--running {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.camera-game-card__state--starting {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.camera-game-card__state--error {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.camera-game-card__text {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.camera-game-card__footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.7rem;
+  padding-top: 0.15rem;
+  font-size: 0.76rem;
+  color: var(--text-dim);
+}
+
+.camera-game-card__footer > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+}
+
+.camera-game-card__result {
+  color: var(--success);
+  font-weight: 700;
+}
+
+.camera-game-card__cta {
+  margin-left: auto;
+  color: var(--game-accent);
+  font-weight: 700;
+}
+
+/* ------------------------------------------------------------- Mini-Bretter */
+
+.camera-mini {
+  display: grid;
+  gap: clamp(0.18rem, 0.8vw, 0.32rem);
+  width: 100%;
+  max-width: 22rem;
+  margin-inline: auto;
+  padding: clamp(0.3rem, 1.1vw, 0.5rem);
+  border-radius: var(--radius-md);
+}
+
+.camera-mini--c4 {
+  background: linear-gradient(180deg, var(--accent-strong), var(--accent));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 -2px 6px rgba(0, 0, 0, 0.25);
+}
+
+.camera-mini--c4 .camera-mini__cell {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: color-mix(in srgb, #05070d 58%, transparent);
+  box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.45);
+}
+
+.camera-mini--c4 .camera-mini__cell--red {
+  background: radial-gradient(circle at 34% 28%, #ff9a9a 0%, var(--red) 55%, color-mix(in srgb, var(--red) 78%, #000) 100%);
+}
+
+.camera-mini--c4 .camera-mini__cell--yellow {
+  background: radial-gradient(circle at 34% 28%, #ffe08a 0%, var(--yellow) 55%, color-mix(in srgb, var(--yellow) 78%, #000) 100%);
+}
+
+.camera-mini--ttt {
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+}
+
+.camera-mini--ttt .camera-mini__cell {
+  display: grid;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+  border-radius: var(--radius-xs);
+  background: var(--surface);
+  font-size: clamp(0.9rem, 2.2vw, 1.5rem);
+  font-weight: 800;
+  line-height: 1;
+}
+
+.camera-mini--ttt .camera-mini__cell--red {
+  color: var(--red);
+}
+
+.camera-mini--ttt .camera-mini__cell--yellow {
+  color: var(--yellow);
+}
+
+/* ------------------------------------------------------- Erkanntes TTT-Brett */
+
+.ttt-camera-board {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.35rem;
+  width: 100%;
+  max-width: 20rem;
+  margin-inline: auto;
+  aspect-ratio: 1;
+  padding: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-3);
+}
+
+.ttt-camera-board__cell {
+  position: relative;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  font-size: clamp(1.7rem, 6vw, 3rem);
+  font-weight: 800;
+  line-height: 1;
+}
+
+.ttt-camera-board__cell--red {
+  color: var(--red);
+}
+
+.ttt-camera-board__cell--yellow {
+  color: var(--yellow);
+}
+
+.ttt-camera-board__cell--hint {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  background: var(--accent-soft);
+}
+
+.ttt-camera-board__hint {
+  font-style: normal;
+  font-size: clamp(1rem, 3.4vw, 1.8rem);
+  font-weight: 700;
+  color: var(--accent);
+  opacity: 0.42;
+}
+
+@media (max-width: 640px) {
+  .camera-picker__head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .camera-game-card {
+    padding: 0.9rem;
+  }
+
+  .camera-game-card__cta {
+    margin-left: 0;
+  }
+}

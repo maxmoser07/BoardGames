@@ -106,7 +106,7 @@ export const App: React.FC = () => {
       return canViewCamera(user.role) ? (
         <TicTacToeCameraView />
       ) : (
-        <NoAccess message="Die Tic-Tac-Toe-Kameratverfolgung ist Hosts und Admins vorbehalten." />
+        <NoAccess message="Die Tic-Tac-Toe-Kameraverfolgung ist Hosts und Admins vorbehalten." />
       );
     case "game":
       // `key` sorgt dafür, dass beim Wechsel auf eine andere Sitzung das Brett
@@ -127,7 +127,8 @@ export const App: React.FC = () => {
             >
               Erlaubt sind <code>/</code>, <code>/games/&lt;name&gt;</code>, <code>/play</code>,{" "}
               <code>/play/&lt;name&gt;</code>, <code>/replays</code>,{" "}
-              <code>/replays/&lt;id&gt;</code>, <code>/camera</code>, <code>/sessions</code>,{" "}
+              <code>/replays/&lt;id&gt;</code>, <code>/camera</code>, <code>/camera/tictactoe</code>,{" "}
+              <code>/sessions</code>,
               <code>/reports</code>, <code>/admin/games</code>, <code>/ratings</code>,{" "}
               <code>/profile</code> und{" "}
               <code>/&lt;spiel&gt;/&lt;id&gt;</code>.

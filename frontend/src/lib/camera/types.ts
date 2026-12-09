@@ -96,6 +96,10 @@ export interface PixelSource {
 export interface BoardDetector {
   readonly layout: BoardLayout;
   detect(source: PixelSource, capturedAt: number): BoardObservation;
+  /** Neue Ecken übernehmen, ohne gelernte Farben zu verlieren. */
+  recalibrate?(corners: BoardCorners): void;
+  /** Gelernte Farben verwerfen. */
+  resetColorModel?(): void;
 }
 
 export interface ColorThresholds {
@@ -214,6 +218,11 @@ export interface MoveTrackerOptions {
   confirmationFrames?: number;
   /** Anteil geänderter Zellen, ab dem das Brett neu eingelesen wird. Standard: 0.5. */
   resetThreshold?: number;
+  /**
+   * true = Steine fallen nach unten (Vier Gewinnt): Ein Stein braucht Halt
+   * darunter. false = freie Platzierung (Tic Tac Toe). Standard: true.
+   */
+  gravity?: boolean;
   /** Uhr für Tests; Standard ist `Date.now`. */
   now?: () => number;
 }
@@ -231,6 +240,11 @@ export interface CameraMoveTrackerOptions {
   calibration: BoardCorners;
   layout?: BoardLayout;
   capture?: CameraCaptureOptions;
+  /**
+   * Eigener Detektor. Ohne diese Option wird der Connect-Four-Detektor
+   * verwendet, der über `layout` auch andere Raster lesen kann.
+   */
+  createDetector?: (corners: BoardCorners, layout: BoardLayout | undefined) => BoardDetector;
   detection?: Omit<ConnectFourDetectorOptions, "corners" | "layout">;
   tracker?: MoveTrackerOptions;
   /** Aufnahmeintervall in ms. Standard: 500. 0 = nur manuell über `tick()`. */
