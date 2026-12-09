@@ -533,20 +533,18 @@ const CameraView: React.FC = () => {
         </div>
 
         <div className="camera-head__actions" style={{ display: "flex", gap: "0.75rem", alignItems: "center" }}>
-          <button
-            type="button"
-            className={`btn ${window.location.pathname.includes("tictactoe") ? "btn--primary" : "btn--secondary"} btn--sm`}
-            onClick={() => navigate("/camera/tictactoe")}
+          <select
+            className="input"
+            style={{ width: "auto", minWidth: "160px" }}
+            value="connect-four"
+            onChange={(e) => {
+              if (e.target.value === "tictactoe") navigate("/camera/tictactoe");
+            }}
+            aria-label="Spiel für Kamera auswählen"
           >
-            Tic Tac Toe Kamera
-          </button>
-          <button
-            type="button"
-            className={`btn ${!window.location.pathname.includes("tictactoe") ? "btn--primary" : "btn--secondary"} btn--sm`}
-            onClick={() => navigate("/camera")}
-          >
-            Vier Gewinnt Kamera
-          </button>
+            <option value="connect-four">Vier Gewinnt (6x7)</option>
+            <option value="tictactoe">Tic Tac Toe (3x3)</option>
+          </select>
           {status === "running" ? (
             <button type="button" className="btn btn--ghost" onClick={handleStop}>
               <CameraOff aria-hidden="true" size={16} />
