@@ -34,6 +34,7 @@ export type Route =
   | { name: "ratings" }
   | { name: "play"; gameName?: string }
   | { name: "camera" }
+  | { name: "tictactoeCamera" }
   | { name: "game"; sessionId: string }
   | { name: "notFound"; path: string };
 
@@ -68,6 +69,7 @@ export function parseRoute(pathname: string): Route {
   if (path === "/ratings") return { name: "ratings" };
   if (path === "/play") return { name: "play" };
   if (path === "/camera") return { name: "camera" };
+  if (path === "/camera/tictactoe") return { name: "tictactoeCamera" };
 
   const direct = /^\/play\/([A-Za-z0-9_-]+)$/.exec(path);
   if (direct) return { name: "play", gameName: direct[1] };

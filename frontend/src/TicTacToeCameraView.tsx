@@ -313,15 +313,22 @@ const TicTacToeCameraView: React.FC = () => {
             </p>
           </div>
 
-          <div className="camera-view__actions">
-            <button
-              type="button"
-              className="btn btn--secondary btn--sm"
-              onClick={() => navigate("catalog")}
-            >
-              Zum Katalog
-            </button>
-            {streamActive ? (
+        <div className="camera-head__actions" style={{ display: "flex", gap: "0.75rem", alignItems: "center" }}>
+          <button
+            type="button"
+            className="btn btn--primary btn--sm"
+            onClick={() => navigate("/camera/tictactoe")}
+          >
+            Tic Tac Toe Kamera
+          </button>
+          <button
+            type="button"
+            className="btn btn--secondary btn--sm"
+            onClick={() => navigate("/camera")}
+          >
+            Vier Gewinnt Kamera
+          </button>
+          {streamActive ? (
               <button type="button" className="btn btn--danger btn--sm" onClick={handleStop}>
                 <CameraOff aria-hidden="true" size={15} />
                 Kamera stoppen

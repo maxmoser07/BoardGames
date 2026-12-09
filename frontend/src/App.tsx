@@ -4,6 +4,7 @@ import { SignUp, type SignUpFormValues } from "./pages/SignUp";
 import { OAuthCallbackPage } from "./pages/OAuthCallback";
 import ProfileView from "./ProfileView";
 import CameraView from "./CameraView";
+import TicTacToeCameraView from "./TicTacToeCameraView";
 import { Notice } from "./components/ui";
 import Catalog from "./Catalog";
 import GamesAdminView from "./GamesAdminView";
@@ -100,6 +101,12 @@ export const App: React.FC = () => {
         <CameraView />
       ) : (
         <NoAccess message="Die Kamera-/Brettverfolgung ist Hosts und Admins vorbehalten." />
+      );
+    case "tictactoeCamera":
+      return canViewCamera(user.role) ? (
+        <TicTacToeCameraView />
+      ) : (
+        <NoAccess message="Die Tic-Tac-Toe-Kameratverfolgung ist Hosts und Admins vorbehalten." />
       );
     case "game":
       // `key` sorgt dafür, dass beim Wechsel auf eine andere Sitzung das Brett
