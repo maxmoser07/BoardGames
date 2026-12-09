@@ -600,16 +600,30 @@ describe("MoveTracker", () => {
     }
   });
 
-  it("ignoriert Steine, die in der Luft hängen", () => {
+  it("ignoriert Steine, die klar in der Luft hängen", () => {
+    const tracker = new MoveTracker({ confirmationFrames: 1 });
+    const start = emptyBoard();
+    tracker.feed(observation(start));
+
+    // Zwei fehlende Felder darunter: eindeutig kein legaler Vier-Gewinnt-Zug.
+    const next = cloneBoard(start);
+    next[3][0] = "red";
+
+    assert.equal(moveEvents(tracker.feed(observation(next, 0.95, 2_000))).length, 0);
+    assert.equal(tracker.turn, 0);
+  });
+
+  it("übernimmt einen Stein, wenn ein Feld darunter kurz falsch als leer gelesen wurde", () => {
     const tracker = new MoveTracker({ confirmationFrames: 1 });
     const start = emptyBoard();
     tracker.feed(observation(start));
 
     const next = cloneBoard(start);
-    next[4][0] = "red";
+    next[4][0] = "red"; // row 5 darunter wurde verfehlt -> 1 Lücke wird toleriert
 
-    assert.equal(moveEvents(tracker.feed(observation(next, 0.95, 2_000))).length, 0);
-    assert.equal(tracker.turn, 0);
+    const moves = moveEvents(tracker.feed(observation(next, 0.95, 2_000)));
+    assert.equal(moves.length, 1);
+    assert.equal(tracker.turn, 1);
   });
 
   it("erkennt ein geleertes Brett als Reset", () => {
