@@ -912,6 +912,15 @@ const CameraView: React.FC = () => {
                   starte eine neue Partie.
                 </Notice>
               ) : null}
+              {calibrated && moves.length === 0 && counts.red + counts.yellow > 0 ? (
+                <Notice tone="warn" title="Steine gesehen, aber keine Züge">
+                  Das Brett zeigt Steine, aber der Tracker hat noch keinen gültigen Zug
+                  bestätigt. Meist sitzt das Raster nicht exakt auf den Löchern oder
+                  untere Steine werden im Schatten als leer gelesen. Ziehe die Ecken nach,
+                  nutze „Raster einrasten“ oder kalibriere auf dem leeren Brett neu und wirf
+                  die Steine dann nacheinander ein.
+                </Notice>
+              ) : null}
 
               {saveError ? (
                 <Notice tone="danger" title="Partie konnte nicht gespeichert werden">

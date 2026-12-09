@@ -216,10 +216,21 @@ export class MoveTracker {
     return events;
   }
 
-  /** Ein Stein darf nur auf dem Boden oder auf einem anderen Stein liegen. */
+  /**
+   * Ein Stein darf nur auf dem Boden oder auf einem anderen Stein liegen.
+   *
+   * Toleranz: Ein einzelnes fehlendes Feld darunter wird akzeptiert, weil
+   * Schatten/Reflexionen einen unteren Stein gelegentlich als "leer" lesen.
+   * Ohne diese Toleranz werden darüber liegende, korrekt erkannte Steine nie
+   * als Zug übernommen (häufige Ursache für "0 erkannte Züge").
+   */
   private isSupported(row: number, col: number): boolean {
+    let gaps = 0;
     for (let below = row + 1; below < this.layout.rows; below += 1) {
-      if (this.boardState[below][col] === null) return false;
+      if (this.boardState[below][col] === null) {
+        gaps += 1;
+        if (gaps > 1) return false;
+      }
     }
     return true;
   }
