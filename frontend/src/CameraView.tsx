@@ -532,7 +532,21 @@ const CameraView: React.FC = () => {
           </p>
         </div>
 
-        <div className="camera-head__actions">
+        <div className="camera-head__actions" style={{ display: "flex", gap: "0.75rem", alignItems: "center" }}>
+          <button
+            type="button"
+            className={`btn ${window.location.pathname.includes("tictactoe") ? "btn--primary" : "btn--secondary"} btn--sm`}
+            onClick={() => navigate("/camera/tictactoe")}
+          >
+            Tic Tac Toe Kamera
+          </button>
+          <button
+            type="button"
+            className={`btn ${!window.location.pathname.includes("tictactoe") ? "btn--primary" : "btn--secondary"} btn--sm`}
+            onClick={() => navigate("/camera")}
+          >
+            Vier Gewinnt Kamera
+          </button>
           {status === "running" ? (
             <button type="button" className="btn btn--ghost" onClick={handleStop}>
               <CameraOff aria-hidden="true" size={16} />
